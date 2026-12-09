@@ -1,0 +1,16 @@
+{
+  "servers": {
+    "ado": {
+      "type": "http",
+      "url": "https://mcp.dev.azure.com/pipelineonazure"
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ]
+    }
+  }
+}
