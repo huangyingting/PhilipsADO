@@ -71,8 +71,7 @@ describe('API security', () => {
     assert.deepEqual(res.json, { id: 'abc 123' });
   });
 
-  // ADO test case 1116: Reject a request without a token
-  it('rejects requests without a token on every /api endpoint', async () => {
+  it('rejects requests without a token on every /api endpoint [TC1116]', async () => {
     for (const [method, path] of [
       ['GET', '/api/tasks'],
       ['POST', '/api/tasks'],
@@ -94,16 +93,14 @@ describe('API security', () => {
     }
   });
 
-  // ADO test case 1133: Reject a token for another application
-  it('rejects a token issued for another application', async () => {
+  it('rejects a token issued for another application [TC1133]', async () => {
     const res = await send({ port, token: signToken(key, { aud: OTHER_AUDIENCE }) });
     assert.equal(res.status, 401);
     assert.equal(res.headers['www-authenticate'], 'Bearer error="invalid_token"');
     assert.equal(res.body.includes('Private task'), false);
   });
 
-  // ADO test case 1117: Reject an expired token
-  it('rejects a token issued more than one hour ago', async () => {
+  it('rejects a token issued more than one hour ago [TC1117]', async () => {
     const res = await send({ port, token: signToken(key, { iat: NOW_SECONDS - 3601, exp: NOW_SECONDS + 1799 }) });
     assert.equal(res.status, 401);
     assert.equal(res.headers['www-authenticate'], 'Bearer error="invalid_token"');
@@ -120,8 +117,7 @@ describe('API security', () => {
     assert.equal((await send({ port, path: '/apix' })).status, 404);
   });
 
-  // ADO test case 1118: Limit request rates (signed-in user)
-  it('allows a signed-in user 100 requests a minute, then answers 429 with Retry-After', async () => {
+  it('allows a signed-in user 100 requests a minute, then answers 429 with Retry-After [TC1118]', async () => {
     const token = signToken(key);
     for (let i = 1; i <= 100; i += 1) {
       const res = await send({ port, token });
@@ -138,8 +134,7 @@ describe('API security', () => {
     assert.equal((await send({ port, token: otherUser })).status, 200, 'another user keeps their own limit');
   });
 
-  // ADO test case 1118: Limit request rates (requests without a valid token)
-  it('allows 20 requests a minute per address without a valid token, including rejected tokens', async () => {
+  it('allows 20 requests a minute per address without a valid token, including rejected tokens [TC1118]', async () => {
     const badToken = signToken(key, { aud: OTHER_AUDIENCE });
     for (let i = 1; i <= 20; i += 1) {
       const res = await send({ port, token: i % 2 ? badToken : undefined });

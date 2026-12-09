@@ -1,8 +1,8 @@
 # TaskFlow API
 
-The REST API from the [TaskFlow design](https://dev.azure.com/pipelineonazure/PhilipsADO/_wiki/wikis/PhilipsADO.wiki/169/TaskFlow-Design-Document).
+The REST API from the TaskFlow design document in the project wiki.
 This first part protects every `/api` endpoint (story AB#1094). The task and list endpoints are
-added by story 1097 through `createRouter()` in `src/server.js`.
+added by story AB#1097 through `createRouter()` in `src/server.js`.
 
 It uses only Node.js built-in modules, so there is nothing to install.
 
@@ -40,6 +40,10 @@ The rate limit is kept in memory, so with several API virtual machines each one 
 npm start
 npm test
 ```
+
+`npm run test:ci` also writes `test-results.xml` in JUnit format. Tests that check a test case
+in the Azure Test Plans test plan carry its ID in their name, such as `[TC1117]`; CI uses those
+IDs to report each run's results against the plan.
 
 The HTTPS tests create a throwaway certificate with `openssl`. On Windows they also find the copy
 that comes with Git for Windows; set `OPENSSL_BIN` if it is somewhere else. Without `openssl`,

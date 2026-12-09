@@ -50,8 +50,7 @@ describe('token verification', () => {
     await verifier()(signToken(key, { aud: [OTHER_AUDIENCE, AUDIENCE] }));
   });
 
-  // ADO test case 1133: Reject a token for another application
-  it('rejects a token issued for another application', () => rejected(signToken(key, { aud: OTHER_AUDIENCE }), 'wrong audience'));
+  it('rejects a token issued for another application [TC1133]', () => rejected(signToken(key, { aud: OTHER_AUDIENCE }), 'wrong audience'));
 
   it('rejects a token from another tenant', async () => {
     const otherTenant = '44444444-4444-4444-8444-444444444444';
@@ -64,8 +63,7 @@ describe('token verification', () => {
 
   it('rejects a v1 token issuer', () => rejected(signToken(key, { iss: `https://sts.windows.net/${TENANT_ID}/` }), 'wrong issuer'));
 
-  // ADO test case 1117: Reject an expired token
-  it('rejects a token issued more than one hour ago even if Entra ID has not expired it yet', () =>
+  it('rejects a token issued more than one hour ago even if Entra ID has not expired it yet [TC1117]', () =>
     rejected(signToken(key, { iat: NOW_SECONDS - 3601, nbf: NOW_SECONDS - 3601, exp: NOW_SECONDS + 1799 }), 'older than one hour'));
 
   it('accepts a token issued 59 minutes ago', async () => {

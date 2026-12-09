@@ -31,7 +31,7 @@ describe('HTTPS server', { skip: certificate ? false : 'openssl is not available
 
   after(() => close(server));
 
-  it('serves a signed-in request over TLS 1.2 or later', async () => {
+  it('serves a signed-in request over TLS 1.2 or later [TC1119]', async () => {
     const res = await send({ secure: true, port, ca: certificate.cert, token: signToken(key) });
     assert.equal(res.status, 200);
     assert.equal(res.json[0].title, 'Private task');
@@ -43,8 +43,7 @@ describe('HTTPS server', { skip: certificate ? false : 'openssl is not available
     assert.equal(res.status, 401);
   });
 
-  // ADO test case 1119: Encrypt traffic
-  it('returns no task data to a client that connects without TLS', async () => {
+  it('returns no task data to a client that connects without TLS [TC1119]', async () => {
     const outcome = await send({ port, token: signToken(key) }).then(
       (res) => ({ status: res.status, body: res.body }),
       (error) => ({ error }),
@@ -53,7 +52,7 @@ describe('HTTPS server', { skip: certificate ? false : 'openssl is not available
     assert.equal(outcome.body?.includes('Private task') ?? false, false);
   });
 
-  it('refuses TLS 1.1 connections', async () => {
+  it('refuses TLS 1.1 connections [TC1119]', async () => {
     const result = await new Promise((resolve) => {
       const socket = connect({
         host: '127.0.0.1',
