@@ -5,6 +5,9 @@ code in GitHub. These skills are maintained here; they started from
 [AzDOSpec 0.4.0](https://github.com/Gn0m0-dei/azdospec) (MIT, see `LICENSE`) but no
 longer track it, so don't run `gh skill install` or `gh skill update` for them.
 
+This file is for whoever maintains the skills. For how to use the workflow, see the
+[development workflow guide](../../../docs/workflow.md).
+
 ## Commands
 
 | Command | What it does |
