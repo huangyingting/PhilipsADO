@@ -8,23 +8,12 @@ of creating it again.
 
 ---
 
-## 0. Check the tooling
+## 0. Check the tools
 
-```bash
-az account show --query user.name -o tsv
-az extension show --name azure-devops --query version -o tsv
-```
-
-If the first fails, the user runs `az login`; if the second, `az extension add
---name azure-devops`. Say which and stop — nothing below works without both.
-
-When the remote is on GitHub, also check the GitHub CLI:
-
-```bash
-gh auth status
-```
-
-If it fails, the user runs `gh auth login`. Say so and stop.
+Make the reads `rules.md` describes: `core_list_projects` on the Azure DevOps
+server, and `get_me` on the GitHub server when the remote is on GitHub. If either
+server is missing or refuses, say which, tell the user to start it or sign in to it
+from their MCP settings, and stop. Nothing below works without them.
 
 ## 1. Look for an existing configuration
 
@@ -33,9 +22,9 @@ git config --local --get-regexp '^azdospec\.'
 ```
 
 If it prints anything, this clone is already set up. Show the configuration and
-ask whether to change it; stop unless the user says yes. The exception is a
-configuration without `azdospec.repo-host`: detect it as step 2 describes, show
-the result and offer to add that one key, leaving the others unchanged.
+ask whether to change it; stop unless the user says yes. The exceptions are a
+configuration without `azdospec.repo-host` or `azdospec.design-page`: work out the
+missing key as steps 2 and 4a describe, show it, and offer to add that key alone.
 
 If the repository carries an `.azdospec.json` from an earlier version, migrate it
 rather than asking everything again. Show what it holds and, once the user
@@ -51,100 +40,66 @@ confirms, write it as step 6 does:
 | `repository` | Nothing — it comes from the remote |
 
 Then offer to delete the file, and delete it only on a yes; removing it from the
-repository is a change for the user to commit. When the organizations are split,
-run the reach check of step 5; otherwise go straight to the report.
+repository is a change for the user to commit.
 
 ## 2. Resolve the destination
 
 Read the repository's organization, project and name from the remote, as
-`rules.md` describes, and propose the backlog in that same organization and
-project.
+`rules.md` describes.
 
-Ask whether the backlog lives there. It may not: when the code sits in a client's
-organization and the work items in another one, the organizations are split. Then
-ask for the backlog's organization and list its projects to choose from:
-
-```bash
-az devops project list --org https://dev.azure.com/<organization> \
-  --query "value[].name" -o tsv
-```
-
-If the remote is not an Azure DevOps URL, say so and ask for the organization and
-project directly — the code can live anywhere, the work items cannot.
-
-### GitHub remote
-
-With a GitHub remote, check whether the repository is connected to the backlog's
-project through the Azure Boards app. List the project's GitHub connections and
-the repositories of each:
-
-```bash
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-  --url "$ORG/$PROJECT/_apis/githubconnections?api-version=7.1-preview.1" \
-  --query "value[].id" -o tsv
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-  --url "$ORG/$PROJECT/_apis/githubconnections/<connection-id>/repos?api-version=7.1-preview.1" \
-  --query "value[].gitHubRepositoryUrl" -o tsv
-```
-
-Compare the URLs with `https://github.com/$GH_REPO`, ignoring case and a
-trailing `.git`.
-
-| Result | `azdospec.repo-host` |
-|---|---|
-| The repository is listed | `github` |
-| Not listed, or the call is refused | `external` — a split |
-
-When it is not listed, say so, and that connecting it in **Project settings >
-GitHub connections** would let `AB#<id>` link commits and pull requests. Do not
-connect it on the user's behalf. A refused call is reported as such, never
-read as "not connected" silently.
-
-### Other remotes
-
-Any other remote outside Azure DevOps is `external`: a split as well. A remote in
-Azure Repos is `azure-repos` when its organization matches the backlog's, and
-`external` otherwise.
+The backlog lives in the organization the `ado` server serves. List its projects
+with `core_list_projects` and propose the one matching the repository; when the
+repository is in Azure Repos, propose its own project. Confirm with the user. If the
+backlog belongs in another organization, the `ado` entry in `.mcp.json` must point
+there: say so and stop.
 
 Show the destination and confirm it before writing anything. An organization
 holds many projects, and a change created in the wrong one is tedious to undo.
 
+### GitHub remote
+
+The Azure Boards app links `AB#<id>` to a work item only when the repository is
+connected to the project, and neither server can read that connection. Ask the
+user to open **Project settings > GitHub connections** in the backlog's project and
+say whether the repository is listed. Don't connect it on their behalf.
+
+| Answer | `azdospec.repo-host` |
+|---|---|
+| Listed | `github` |
+| Not listed, or not known | `external` — a split |
+
+Say that connecting it would let `AB#<id>` link commits and pull requests, and
+that `apply` confirms the connection for real: when the first pull request's link
+doesn't appear on its work item, the repository isn't connected after all.
+
+### Other remotes
+
+A remote in Azure Repos is `azure-repos` when its organization matches the
+backlog's, and `external` otherwise; `rules.md` says how a second server reaches it.
+Any other remote is `external`.
+
 ## 3. Choose the area root
 
-The Area Path under which this repository's capabilities live. Read the backlog
-project's area paths and propose the one matching the repository name; confirm
-with the user, and offer the project root when nothing matches.
+The Area Path under which this repository's capabilities live. Read the team's
+area paths with `work`, action `get_team_settings`, and propose the one matching
+the repository name; confirm with the user, and offer the project root when
+nothing matches.
 
-```bash
-az boards area project list --depth 2 --query "children[].path" -o tsv
-```
-
-Capabilities become children of this root. They are created on demand by
-`propose`, never up front.
+Capabilities become children of this root. `propose` asks for each one when a
+change first needs it; an administrator creates it, as `rules.md` describes. The
+team must include sub-areas of the root, or the requirements filed under them
+disappear from its backlog: check `get_team_settings`, and when sub-areas aren't
+included, ask a project administrator to tick **Include sub areas** in the team's
+area settings.
 
 ## 4. Detect the spec store
 
-Look for the spec test plan first — another clone may already have created it:
+Look for the spec test plan first — another clone may already have created it.
+List the plans with `testplan` and look for `<repository> — specification`.
 
-```bash
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-  --url "$ORG/$PROJECT/_apis/testplan/plans" --uri-parameters api-version=7.1 -o json
-```
-
-Look for a plan named `<repository> — specification`. If it exists, propose
-`testplans` with that plan. If not, try to create it: with the MCP tools, use the
-test plan tool; with the CLI, write `{"name": "<repository> — specification"}` to
-`plan.json`, then:
-
-```bash
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method post \
-  --url "$ORG/$PROJECT/_apis/testplan/plans" --uri-parameters api-version=7.1 \
-  --body @plan.json -o json
-```
-
-Keep its `id` and its `rootSuite.id`.
-
-A `403` means Test Plans is not licensed for the signed-in user, which is common
+If it exists, propose `testplans` with that plan. If not, create it with
+`testplan_test_plan_write` and keep its ID and its root suite's ID. A permission
+error means Test Plans is not licensed for the signed-in user, which is common
 and not a problem. Any other error is a real one: report it.
 
 | Result | Default | Also offer |
@@ -161,59 +116,36 @@ backlog item that never closes, `none` keeps no merged spec at all.
 
 ## 4a. Find the design page
 
-Ask whether the project's wiki has a design document, and list the wiki pages to
-choose from. When there is one, record its path as `azdospec.design-page`;
-`archive` keeps it up to date with the decisions of finished requirements, so it
-stays the one place that describes the design. When there is none, leave the key
-unset and say that decisions will then live only on the work items.
+Ask whether the project's wiki has a design document, and list its pages with
+`wiki`, action `list_pages`, to choose from. When there is one, record its path as
+`azdospec.design-page`; `archive` keeps it up to date with the decisions of finished
+requirements, so it stays the one place that describes the design. When there is
+none, leave the key unset and say that decisions will then live only on the work
+items.
 
-## 5. Configure the branch policy
+## 5. Check the branch protection
 
 ### GitHub repository
 
-Azure Repos policies do not apply to GitHub. Read what already protects the
-default branch:
+Neither server reads branch protection. Check what you can: read
+`.github/workflows/work-item-check.yml` on the default branch with
+`get_file_contents`. Then ask the user whether **Settings > Rules** has the rules
+the `azdo` skill's README describes: a pull request for every change to the default
+branch, a review, and the work item check and tests passing.
 
-```bash
-gh repo view $GH_REPO --json defaultBranchRef,visibility
-gh api repos/$GH_REPO/branches/<default-branch>/protection
-```
+The Azure Boards app links a pull request to a work item only when `AB#<id>` is in
+its description, and nothing refuses a pull request without it unless the check is
+required. Offer to add the workflow file as a separate change for the user to
+approve; branch rules are set by a repository administrator. A private repository
+on GitHub Free can't have branch protection.
 
-A `404` means the branch is unprotected. A `403` that asks to upgrade means the
-repository is private on a GitHub Free account, where branch protection isn't
-available.
+### Same organization, Azure Repos
 
-Report what is protected. The Azure Boards app links a pull request to a work item
-only when `AB#<id>` is in its description, and nothing in GitHub refuses a pull
-request without it unless the repository runs a check. The `azdo` skill's README
-describes the check and the branch protection this workflow expects: a pull request
-for every change to the default branch, a review, and the work item check and tests
-passing. Offer to set them up as a separate change for the user to approve; a
-workflow file or branch rule changes their repository, so it is not part of
-initialisation.
-
-### Same organization
-
-The `work-item-linking` policy refuses a pull request with no work item attached.
-Without it the chain from requirement to merged code has a gap, and nothing else
-in AzDOSpec can close it. Create it only when the branch does not have it yet:
-
-```bash
-az repos show --org $REPO_ORG --project $REPO_PROJECT --repository <repository> \
-  --query id -o tsv
-az repos policy list --org $REPO_ORG --project $REPO_PROJECT \
-  --repository-id <repository-id> --branch main \
-  --query "[?type.displayName=='Work item linking'].id" -o tsv
-az repos policy work-item-linking create --org $REPO_ORG --project $REPO_PROJECT \
-  --blocking true --enabled true \
-  --branch main \
-  --repository-id <repository-id>
-```
-
-If the user lacks permission, say so and point at the policy in project settings
-rather than continuing silently. This step is optional in the sense that the
-rest still works; it is the only part of the traceability chain that a human can
-bypass.
+The `Work item linking` policy refuses a pull request with no work item attached.
+Without it the chain from requirement to merged code has a gap. Ask a project
+administrator to turn it on for the default branch under **Project settings >
+Repositories > Policies**, as blocking. This step is optional in the sense that
+the rest still works; it is the only part of the chain that a person can bypass.
 
 ### Split organizations
 
@@ -221,28 +153,12 @@ Skip the policy, and say why: it would live in the repository's organization,
 where no work item from the backlog can satisfy it, so it would block every pull
 request.
 
-Check instead that the CLI reaches the repository:
+When the repository is in another Azure DevOps organization, check that its
+server entry exists and can read the repository with `repo_repository`. When it
+can't, ask the user to add the entry `rules.md` describes and sign in to it.
 
-```bash
-az repos show --org $REPO_ORG --project $REPO_PROJECT --repository <repository> \
-  --query id -o tsv
-```
-
-If it fails, the `az login` identity cannot reach the repository's organization —
-the usual case for a guest there, where Microsoft supports only a personal
-access token. Ask the user to run, in their own terminal:
-
-```bash
-az devops login --organization $REPO_ORG
-```
-
-with a token scoped to Code (Read & write), then check again. The Azure CLI keeps
-that token for that organization alone, next to the `az login` that still serves
-the backlog. Never ask for the token, receive it or echo it.
-
-With a remote outside Azure DevOps and not connected to the backlog, there is no
-repository to check. Say that `/azdo-apply` will push the branch and leave the
-pull request to the user, or open it with `gh` on GitHub, titled `EXT-<id> <slug>`.
+With a remote on neither Azure DevOps nor GitHub there is nothing to check. Say
+that `/azdo-apply` will push the branch and leave the pull request to the user.
 
 ## 6. Write the configuration
 
@@ -266,8 +182,8 @@ the point of the tool.
 ## 7. Report
 
 Say what was configured, which spec store is in use, which repository host was
-detected and how, whether the branch policy was applied or why not, and that
-`/azdo-propose` is the next step.
+chosen and on what evidence, whether the branch protection is in place or what is
+missing, and that `/azdo-propose` is the next step.
 
 Give the `git config` lines of step 6 for the team: pasting them into another
 clone sets it up with the same area root and spec store. Running `/azdo-init`
@@ -275,7 +191,6 @@ there works too.
 
 In split organizations, add what that means: nothing links the repository to the
 backlog, so merging a pull request closes no task — they are moved to Done by
-hand. Each teammate also needs the `az devops login` of step 5 if their sign-in
-cannot reach the repository.
+hand.
 
 Finish with the last section of `wizard.md`; the usual next step is `/azdo-propose`.

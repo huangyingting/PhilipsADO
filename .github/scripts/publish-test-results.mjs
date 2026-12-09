@@ -1,12 +1,49 @@
 #!/usr/bin/env node
-// Reports automated test results against the Azure Test Plans test cases they check.
-// A test names its test case as [TC<id>]. Usage:
-//   node publish-test-results.mjs --junit <file> [--plan <id>] [--run-name <name>] [--dry-run]
-// Organization, project and plan come from the arguments, from AZDO_ORGANIZATION,
-// AZDO_PROJECT and AZDO_TEST_PLAN_ID, or from the clone's azdospec git config.
+// CI only. Reports automated test results against the Azure Test Plans test cases they
+// check. A test names its test case as [TC<id>]. Usage:
+//   node publish-test-results.mjs --junit <file> [--run-name <name>] [--build-url <url>] [--dry-run]
+// Reads AZDO_ORGANIZATION, AZDO_PROJECT, AZDO_TEST_PLAN_ID and AZDO_TOKEN, a personal
+// access token with Test Management (Read & write), from the environment.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { createClient, readConfig } from './ado.mjs';
+
+export function createClient({ organization, project, token, fetchImpl = fetch }) {
+  const projectUrl = `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(project)}`;
+  const auth = `Basic ${Buffer.from(`:${token}`).toString('base64')}`;
+
+  async function request(method, path, { body, query = {} } = {}) {
+    const url = new URL(`${projectUrl}/_apis/${path}`);
+    for (const [name, value] of Object.entries({ 'api-version': '7.1', ...query })) {
+      if (value !== undefined && value !== null) url.searchParams.set(name, String(value));
+    }
+    const response = await fetchImpl(url, {
+      method,
+      headers: { Authorization: auth, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`${method} ${url.pathname} answered HTTP ${response.status}: ${text.slice(0, 300)}`);
+    // A rejected token gets HTTP 203 with a sign-in page rather than an error.
+    if (text && !(response.headers.get('content-type') ?? '').includes('json')) {
+      throw new Error(`${method} ${url.pathname} did not return JSON; check AZDO_TOKEN.`);
+    }
+    return { data: text ? JSON.parse(text) : null, continuationToken: response.headers.get('x-ms-continuationtoken') };
+  }
+
+  /** Follows continuation tokens and returns every item of a paged `value` list. */
+  async function list(path, options = {}) {
+    const items = [];
+    let continuationToken;
+    do {
+      const { data, continuationToken: next } = await request('GET', path, { query: { ...(options.query ?? {}), continuationToken } });
+      items.push(...(data?.value ?? []));
+      continuationToken = next || undefined;
+    } while (continuationToken);
+    return items;
+  }
+
+  return { request, list, projectUrl };
+}
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -97,7 +134,7 @@ async function testPointsByCase(client, planId) {
   return points;
 }
 
-export async function publish({ junit, organization, project, plan, runName, buildUrl, dryRun, log = console.log }) {
+export async function publish({ junit, organization, project, plan, token, runName, buildUrl, dryRun, log = console.log }) {
   const results = summarise(parseJUnit(readFileSync(junit, 'utf8')));
   const report = [...results].map(([id, r]) => `${id}\t${r.outcome}\t${r.tests.length} test(s)`);
   log(`Test cases found in ${junit}: ${results.size}`);
@@ -105,7 +142,7 @@ export async function publish({ junit, organization, project, plan, runName, bui
   if (results.size === 0) return { published: false, reason: 'No test names carry [TC<id>].' };
   if (dryRun) return { published: false, reason: 'Dry run.' };
 
-  const client = createClient({ organization, project });
+  const client = createClient({ organization, project, token });
   const pointsByCase = await testPointsByCase(client, plan);
   const missing = [...results.keys()].filter((id) => !pointsByCase.has(id));
   if (missing.length) log(`Not in test plan ${plan}, so not reported: ${missing.map((id) => `TC${id}`).join(', ')}`);
@@ -146,17 +183,21 @@ export async function publish({ junit, organization, project, plan, runName, bui
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = parseArgs(process.argv.slice(2));
-  const config = readConfig() ?? {};
+  const env = process.env;
   const options = {
     junit: args.junit,
-    organization: args.organization ?? process.env.AZDO_ORGANIZATION ?? config.organization,
-    project: args.project ?? process.env.AZDO_PROJECT ?? config.project,
-    plan: args.plan ?? process.env.AZDO_TEST_PLAN_ID ?? config['test-plan-id'],
+    organization: env.AZDO_ORGANIZATION,
+    project: env.AZDO_PROJECT,
+    plan: env.AZDO_TEST_PLAN_ID,
+    token: env.AZDO_TOKEN,
     runName: args.runName,
     buildUrl: args.buildUrl,
     dryRun: args.dryRun,
   };
-  const missing = ['junit', ...(options.dryRun ? [] : ['organization', 'project', 'plan'])].filter((key) => !options[key]);
+  const required = { junit: '--junit', organization: 'AZDO_ORGANIZATION', project: 'AZDO_PROJECT', plan: 'AZDO_TEST_PLAN_ID', token: 'AZDO_TOKEN' };
+  const missing = Object.entries(required)
+    .filter(([key]) => !options[key] && (key === 'junit' || !options.dryRun))
+    .map(([, name]) => name);
   if (missing.length) {
     process.stderr.write(`Missing: ${missing.join(', ')}\n`);
     process.exit(2);

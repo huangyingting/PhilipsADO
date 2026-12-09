@@ -17,9 +17,6 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write # only used when signing in to Azure with OpenID Connect
     env:
       # Secrets rather than variables: this repository's Actions logs are public, and
       # GitHub masks secret values in them.
@@ -27,7 +24,6 @@ jobs:
       AZDO_PROJECT: ${{ secrets.AZDO_PROJECT }}
       AZDO_TEST_PLAN_ID: ${{ secrets.AZDO_TEST_PLAN_ID }}
       AZDO_TOKEN: ${{ secrets.AZDO_TOKEN }}
-      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -35,11 +31,10 @@ jobs:
         with:
           node-version: 22
 
-      - name: Workflow script tests
-        run: node --test ".github/skills/azdo/scripts/*.test.mjs"
+      - name: CI script tests
+        run: node --test ".github/scripts/*.test.mjs"
 
       - name: API tests
-        id: api
         if: hashFiles('api/package.json') != ''
         working-directory: api
         run: npm run test:ci
@@ -52,26 +47,14 @@ jobs:
           path: api/test-results.xml
 
       # Results go to Azure Test Plans only from main, so the plan shows what is merged.
-      - name: Sign in to Azure
-        if: always() && github.event_name != 'pull_request' && env.AZDO_TOKEN == '' && env.AZURE_CLIENT_ID != '' && hashFiles('api/test-results.xml') != ''
-        uses: azure/login@v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          allow-no-subscriptions: true
-
       - name: Report results to Azure Test Plans
         if: always() && github.event_name != 'pull_request' && hashFiles('api/test-results.xml') != ''
         run: |
-          if [ -z "$AZDO_ORGANIZATION" ] || [ -z "$AZDO_PROJECT" ] || [ -z "$AZDO_TEST_PLAN_ID" ]; then
-            echo "::notice::Set the AZDO_ORGANIZATION, AZDO_PROJECT and AZDO_TEST_PLAN_ID repository secrets to report results to Azure Test Plans."
+          if [ -z "$AZDO_ORGANIZATION" ] || [ -z "$AZDO_PROJECT" ] || [ -z "$AZDO_TEST_PLAN_ID" ] || [ -z "$AZDO_TOKEN" ]; then
+            echo "::notice::Set the AZDO_ORGANIZATION, AZDO_PROJECT, AZDO_TEST_PLAN_ID and AZDO_TOKEN repository secrets to report results to Azure Test Plans."
             exit 0
           fi
-          if [ -z "$AZDO_TOKEN" ] && [ -z "$AZURE_CLIENT_ID" ]; then
-            echo "::notice::Add the AZDO_TOKEN secret, or the AZURE_CLIENT_ID and AZURE_TENANT_ID variables, to report results to Azure Test Plans."
-            exit 0
-          fi
-          node .github/skills/azdo/scripts/publish-test-results.mjs \
+          node .github/scripts/publish-test-results.mjs \
             --junit api/test-results.xml \
             --run-name "CI ${GITHUB_REF_NAME} ${GITHUB_SHA::7}" \
             --build-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

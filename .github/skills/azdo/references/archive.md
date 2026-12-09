@@ -18,32 +18,18 @@ and what it needs, and stop. Never close it yourself, even when the user says it
 done: ask them to close it, so the record shows who confirmed it.
 
 When CI reports results to the test plan, read the latest outcome of each of the
-requirement's test cases. A failed case stops the archive. A case with no result
-is listed for the user to confirm it was tested by hand.
+requirement's test cases from its suite's test points, with `testplan`. A failed
+case stops the archive. A case with no result is listed for the user to confirm it
+was tested by hand.
 
-```bash
-az boards query --wiql "SELECT [System.Id], [System.State] FROM WorkItemLinks
-  WHERE [Source].[System.Id] = <id>
-    AND [System.Links.LinkType] = 'System.LinkTypes.Hierarchy-Forward'
-  MODE (MustContain)" --query "[].[id, fields.\"System.State\"]" -o tsv
-```
+The tasks are the requirement's children: read the requirement with
+`wit_work_item`, relations expanded, then the tasks' states with `get_batch`.
 
 The pull request is found by its branch, not by its links, so the check is the
-same in split organizations. Find the branch as `apply.md` does, then:
-
-```bash
-az repos pr list --org $REPO_ORG --project $REPO_PROJECT --repository <repository> \
-  --source-branch <branch> --status completed --query "[].pullRequestId" -o tsv
-```
-
-With a GitHub remote, connected or not:
-
-```bash
-gh pr list --repo $GH_REPO --head <branch> --state merged --json number,url,baseRefName
-```
-
-A pull request merged into a branch other than the default one has not delivered
-the change: treat it as open.
+same in split organizations. Find the branch as `apply.md` does, then list the
+pull requests from it: with GitHub `list_pull_requests`, or with Azure DevOps
+`repo_pull_request`, action `list`. A pull request merged into a branch other than
+the default one has not delivered the change: treat it as open.
 
 When there is no branch or no merged pull request — the branch was deleted
 with no local copy, or the remote is on another host — ask the user whether
@@ -72,26 +58,20 @@ the link and report the drift.
 ### Per store
 
 **`testplans`** — Move the test cases of `ADDED` and `MODIFIED` requirements from
-`Design` to `Ready` with `az boards work-item update --id <case> --state Ready`;
-edit the ones a `MODIFIED` supersedes rather than adding a second copy; close
-the ones a `REMOVED` names. The suite for the Area Path is the spec.
+`Design` to `Ready` with `wit_work_item_write`; edit the ones a `MODIFIED`
+supersedes rather than adding a second copy; close the ones a `REMOVED` names. The
+suite for the Area Path is the spec.
 
 **`wiki`** — Rewrite the page for the Area Path with the deltas applied. Read it
-with its version, write the new content to a file, and update with that version,
-which is how the wiki refuses to overwrite an edit made in between:
-
-```bash
-az devops wiki page show --wiki <wiki> --path "<area path>" --include-content \
-  --query "[eTag, content]" -o tsv
-az devops wiki page update --wiki <wiki> --path "<area path>" \
-  --version <eTag> --file-path page.md --comment "AB#<id>"
-```
+with `wiki`, action `get_page`, including content and its eTag, and write it back
+with `wiki_upsert_page`, passing that eTag. The wiki then refuses the update if the
+page changed in between; read it again and reapply rather than overwriting.
 
 The page states current behaviour, not history: no changelog section, no "as of
 version X". The page's revision history already records how it got here.
 
 **`epic`** — The same, in the description of the capability Epic, with
-`az boards work-item update --id <epic> --description "<html>"`.
+`wit_work_item_write`.
 
 **`none`** — Nothing to merge. The Done requirements are the record.
 
@@ -107,7 +87,7 @@ for the `wiki` store, so an edit made in between isn't overwritten.
 
 Move the requirements to the first state of the process's Completed category —
 `Done` in Scrum and Basic, `Closed` in Agile and CMMI — with
-`az boards work-item update --id <id> --state <state>`. Leave `REMOVED`
+`wit_work_item_write`. Leave `REMOVED`
 requirements in that state as well — they were delivered; what they described
 is what no longer exists. Close the Feature only when every requirement under it
 is closed.
@@ -117,7 +97,7 @@ Use `Removed`, not that state, only for work that was abandoned without being bu
 ## 4. Report
 
 Post a closing comment on the requirement, and on the Feature when it closes, with
-`--discussion`, stating what changed in the spec — which requirements were added,
+`wit_work_item_comment_write`, stating what changed in the spec — which requirements were added,
 which behaviour was replaced, which was retired — and link the spec store page,
 suite or Epic, and the design page when it changed.
 

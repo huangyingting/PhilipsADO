@@ -40,15 +40,30 @@ every step stays consistent.
 | Rules every step follows: approval, manual tasks, where decisions live, commands | `references/rules.md` |
 | How a step works | `references/init.md`, `propose.md`, `apply.md` or `archive.md` |
 | Work item types, fields, links and tags | `references/work-items.md` |
-| How progress is worked out and the next step offered | `references/wizard.md`, `scripts/status.mjs` |
-| How test results reach the test plan | `scripts/publish-test-results.mjs`, `../../workflows/ci.yml` |
+| How progress is worked out and the next step offered | `references/wizard.md` |
+| How test results reach the test plan | `../../scripts/publish-test-results.mjs`, `../../workflows/ci.yml` |
 | A command's name, hint text or menu description | That command's `SKILL.md` frontmatter |
 
 To add a step, create `../azdo-<step>/SKILL.md` that links to
 `../azdo/references/rules.md` and a new procedure in `references/`, then add it to
 the tables in `references/rules.md` and `references/wizard.md`.
 
-Test the scripts with `node --test ".github/skills/azdo/scripts/*.test.mjs"`; CI runs the same tests.
+## Tools
+
+Copilot works through two MCP servers, with no command-line fallback:
+
+- **Azure DevOps**, the `ado` entry in the repository's `.mcp.json`. Each user signs
+  in to it once from their MCP settings.
+- **GitHub**, the server that comes with VS Code, Copilot CLI and the Copilot app.
+  Don't add another to `.mcp.json`: two copies give two sets of identical tools.
+
+`git` handles the local working copy. Nothing in the workflow needs the Azure CLI or
+the GitHub CLI. A few one-off settings can't be made through either server, such as
+creating an Area Path or protecting a branch; the commands ask an administrator to
+make them in the web portal.
+
+The procedures name tools as examples; Copilot picks the tool by what it does, so a
+renamed tool in a new server version doesn't break a step.
 
 The `azdospec.*` git config keys and the `azdospec` work item tag keep their names,
 so existing clones and work items keep working.
@@ -61,7 +76,8 @@ changes, and try the command on a real requirement before sharing it.
 
 **Checks.** `.github/workflows/work-item-check.yml` fails a pull request whose description
 has no `AB#<id>`; the label `no-work-item` exempts one, such as a dependency update.
-`.github/workflows/ci.yml` runs these scripts' tests and the API tests.
+`.github/workflows/ci.yml` runs the API tests and the tests of the CI scripts in
+`.github/scripts`.
 
 **Branch protection.** Two rulesets on the default branch:
 
@@ -82,9 +98,9 @@ Branch protection on a private repository needs GitHub Pro, Team or Enterprise.
 | `AZDO_TEST_PLAN_ID` | The spec test plan, `azdospec.test-plan-id` |
 | `AZDO_TOKEN` | A personal access token with **Test Management (Read & write)** |
 
-Instead of `AZDO_TOKEN`, set the variables `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` for an
-Entra ID application with a federated credential for this repository that has been added to
-the Azure DevOps organization. Without either, CI skips the report and says so.
+Without them, CI skips the report and says so. The token expires: set a reminder to
+replace it before its expiry date, or the report stops with an error.
 
-To report a local run: `npm run test:ci` in `api`, then
-`node .github/skills/azdo/scripts/publish-test-results.mjs --junit api/test-results.xml`.
+This is the only part of the workflow that runs a script rather than an MCP tool,
+because CI has no MCP host. Its tests run with
+`node --test ".github/scripts/*.test.mjs"`.

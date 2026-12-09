@@ -6,10 +6,7 @@ Turns an approved requirement into tasks, a branch, commits and a pull request.
 
 ## 1. Check readiness
 
-```bash
-az boards work-item show --id <id> \
-  --query '{state: fields."System.State", iteration: fields."System.IterationPath", tags: fields."System.Tags"}' -o json
-```
+Read the requirement's state, iteration and tags with `wit_work_item`.
 
 Refuse to start unless the requirement is approved and scheduled, as `rules.md`
 defines: it carries the tag `approved` (or, in Scrum, is `Approved` or
@@ -29,10 +26,10 @@ Once it passes, move the requirement to the process's in-progress state
 ## 2. Create the tasks
 
 Read the checklist from the requirement's description and create one Task per
-entry, in the requirement's Area Path and iteration, then link each one `Parent`
-to the requirement. Every task carries the tag `azdospec`; an entry marked
-`(manual)` also carries `manual`, is left unassigned and is never set to
-`Active` by you. Name in the report who has to do it.
+entry, in the requirement's Area Path and iteration, as its children with
+`wit_work_item_write`, action `add_child`. Every task carries the tag `azdospec`;
+an entry marked `(manual)` also carries `manual`, is left unassigned and is never
+set to `Active` by you. Name in the report who has to do it.
 
 Link tasks that must run in order with `Predecessor` on the one that waits.
 Everything left unlinked can run in parallel — that is how the streams below are
@@ -58,7 +55,7 @@ git worktree add ../<repository>-<stream> -b <branch>/<stream>
 
 ## 4. Create the branch
 
-Reuse a branch that already carries the id, local or on `origin` — a teammate or
+Reuse a branch that already carries the id, local or on the remote — a teammate or
 another tool may have started it, as `feature/` or `fix/`:
 
 ```bash
@@ -67,7 +64,7 @@ git branch --all --list '*/AB<id>-*' '*/EXT-<id>-*'
 ```
 
 A branch listed as `remotes/origin/<branch>` is `<branch>` everywhere below.
-Otherwise name it for the item and push it:
+Otherwise name it for the item:
 
 | `azdospec.repo-host` | Branch |
 |---|---|
@@ -75,9 +72,9 @@ Otherwise name it for the item and push it:
 | `github` | `feature/AB<id>-<slug>` |
 | `external` | `feature/EXT-<id>-<slug>` |
 
-```bash
-git push -u origin <branch>
-```
+Create it locally from the default branch and push it with `git push -u origin
+<branch>`. Branches, commits and pushes are the one place `git` is used: the code
+is written and tested in the working copy.
 
 The link from branch to item is made by the commits and the pull request below,
 not by the branch itself. In split organizations there is no link at all.
@@ -118,10 +115,9 @@ run. A case that can only be tested by hand, such as a sign-in through a browser
 or a check of cloud settings, gets no tag; say so in the pull request.
 
 Post a progress comment on the requirement at each milestone — a stream
-finished, a decision taken, a blocker hit — with
-`az boards work-item update --id <id> --discussion "<html>"`. Never more than
-one comment every five minutes; a work item nobody can read is as bad as no work
-item.
+finished, a decision taken, a blocker hit — with `wit_work_item_comment_write`,
+in Markdown. Never more than one comment every five minutes; a work item nobody
+can read is as bad as no work item.
 
 ```markdown
 ## Progress — <date>
@@ -139,22 +135,7 @@ milestones, not a transcript.
 
 ## 6. Open the pull request
 
-In the same organization:
-
-```bash
-az repos pr create --org $REPO_ORG --project $REPO_PROJECT --repository <repository> \
-  --source-branch <branch> --target-branch main \
-  --title "<title>" --description "AB#<id>" "<what it does>" \
-  --work-items <id> <task ids…> --transition-work-items true \
-  --query "{id: pullRequestId, url: url}" -o tsv
-```
-
-`--work-items` is what satisfies the branch policy; `--transition-work-items`
-is what makes merging close the tasks rather than leaving someone to tick them
-by hand.
-
-With `github`, write the description to a file — it carries `#` and line breaks —
-and open the pull request with `gh`:
+The description is what links the pull request to the work items:
 
 ```markdown
 <what it does>
@@ -163,10 +144,15 @@ AB#<id>
 Fixes AB#<task id>, Fixes AB#<task id>
 ```
 
-```bash
-gh pr create --repo $GH_REPO --base <default-branch> --head <branch> \
-  --title "<title>" --body-file pr-body.md
-```
+| `azdospec.repo-host` | Open it with |
+|---|---|
+| `github` | GitHub `create_pull_request`, from the branch into the default branch |
+| `azure-repos` | Azure DevOps `repo_pull_request_write`, from the branch into the default branch, then `wit_work_item_link_write`, action `link_to_pull_request`, for the requirement and each code task |
+
+On Azure Repos, the work item links are what satisfy the `Work item linking`
+policy. Where the tool offers it, set the pull request to complete its linked work
+items on merge, so the tasks close without someone ticking them by hand; otherwise
+say that whoever completes the pull request should tick that option.
 
 The links come only from the description: `AB#` in the title links nothing.
 Repeat `Fixes` before every task — with one keyword before a list, only the
@@ -178,34 +164,22 @@ Merging into any branch other than the default links but transitions nothing.
 When the repository runs the work item check described in the `azdo` README, a pull
 request whose description has no `AB#<id>` fails it and can't be merged.
 
-Then confirm the link exists rather than assuming the Azure Boards app made it:
-
-```bash
-az boards work-item show --org $ORG --id <id> --expand relations -o json
-```
-
-Look for a relation named `GitHub Pull Request`.
+With `github`, confirm the link exists rather than assuming the Azure Boards app
+made it: read the requirement with `wit_work_item`, relations expanded, and look
+for a relation named `GitHub Pull Request`.
 
 The link can take a minute to appear. When it is still missing, say so and point
 the user at the repository's entry in **Project settings > GitHub connections**;
-do not report the pull request as linked.
+do not report the pull request as linked. A missing link means the repository
+isn't connected after all: `azdospec.repo-host` should be `external` until it is.
 
-In split organizations on Azure Repos:
-
-```bash
-az repos pr create --org $REPO_ORG --project $REPO_PROJECT --repository <repository> \
-  --source-branch <branch> --target-branch main \
-  --title "EXT-<id> <slug>" --description "EXT-<id>" "<what it does>" \
-  --query "{id: pullRequestId, url: url}" -o tsv
-```
-
-No `--work-items`: the ids belong to another organization, and the repository's
-organization would read them as its own items. No backlog URL in the description either.
-
-With any other remote outside Azure DevOps, push the branch and open the pull
-request titled `EXT-<id> <slug>` — with `gh pr create` on an unconnected GitHub
-repository, or by asking the user on other hosts. The description carries
-`EXT-<id>` only, for the same reason.
+In split organizations, open the pull request on the repository's own host, titled
+`EXT-<id> <slug>`, with `EXT-<id>` and no `AB#` in the description: on Azure Repos
+in another organization through that organization's server, on an unconnected
+GitHub repository with `create_pull_request`, and elsewhere by asking the user. Don't
+link work items: the IDs belong to another organization, and the repository's
+organization would read them as its own items. No backlog URL in the description
+either.
 
 ## 7. Report
 

@@ -25,18 +25,30 @@ form, mean the same as the `/azdo-…` commands.
 
 Read only. Nothing in this section writes to Azure DevOps or the repository.
 
-Run the helper script from the repository root:
+1. Read the configuration with `git config --local --get-regexp '^azdospec\.'`.
+   If it is empty, the only possible step is `/azdo-init`; skip to section 3.
+2. Find the requirements with one query — `wit_query`, action `wiql`:
 
-```bash
-node .github/skills/azdo/scripts/status.mjs [requirement ID]
-```
+   ```sql
+   SELECT [System.Id] FROM WorkItems
+   WHERE [System.TeamProject] = @project
+     AND [System.WorkItemType] IN GROUP 'Microsoft.RequirementCategory'
+     AND [System.Tags] CONTAINS 'azdospec'
+     AND [System.State] <> 'Removed'
+   ORDER BY [System.Id]
+   ```
 
-It prints the configuration and, for every requirement, its stage, tasks and
-pull requests. Trust its stage unless the user tells you something it can't
-see. If it fails because configuration is missing, the only possible step is
-`/azdo-init`; skip to section 3. If Node isn't available, do the same reads by
-hand: requirement-category items tagged `azdospec` and not `Removed`, then their
-child tasks, then the pull requests whose branch carries `AB<id>-` or `EXT-<id>-`.
+3. Read them in one call — `wit_work_item`, action `get_batch`, relations
+   expanded — for their title, state, iteration, tags, parent, children and
+   predecessors.
+4. Read every child task and every predecessor in one more `get_batch`, with the
+   fields title, type, state and tags.
+5. List the repository's pull requests once — GitHub `list_pull_requests` with
+   state `all`, or Azure DevOps `repo_pull_request`, action `list` — and match each
+   to its requirement by a branch name carrying `AB<id>-` or `EXT-<id>-`.
+
+That is four or five calls however many requirements there are. Don't read items
+one at a time.
 
 Each requirement is in exactly one stage:
 
@@ -48,6 +60,9 @@ Each requirement is in exactly one stage:
 | Waiting on manual tasks | Pull request merged and every code task done; a `manual` task is open | The person responsible finishes and closes it |
 | Ready to archive | Every task in the Completed category and the pull request merged | `/azdo-archive <id>` |
 | Archived | The requirement is in the Completed category | Nothing |
+
+Flag, without changing the stage, a requirement that has tasks but no `approved`
+tag or no iteration, and any task missing the `azdospec` tag.
 
 Approved and the in-progress states are defined in `rules.md`. The Completed
 category is `Done` in Scrum and Basic and `Closed` in Agile and CMMI.

@@ -92,53 +92,47 @@ nothing — the only command that can run is `/azdo-init`. Say so rather than
 guessing the destination. A repository that still carries an `.azdospec.json`
 from an earlier version runs `/azdo-init` once, and init migrates it.
 
-## Reaching Azure DevOps
+## Tools
 
-Prefer the Azure DevOps MCP tools when the session has them. They take structured
-arguments, so nothing is lost to shell quoting. The Azure CLI is the fallback, and
-the reference commands in these files are written for it, in bash. Before the
-first CLI call of a session:
+Everything goes through two MCP servers. There is no command-line fallback.
 
-```bash
-az account show --query user.name -o tsv
-az extension show --name azure-devops --query version -o tsv
-```
+| Server | Used for | Where it comes from |
+|---|---|---|
+| Azure DevOps | Work items, links, comments, queries, test plans and runs, wiki, iterations; Azure Repos branches and pull requests | The `ado` entry in the repository's `.mcp.json`, `https://mcp.dev.azure.com/<organization>` |
+| GitHub | Pull requests, branches and files on GitHub | The GitHub server that comes with the host: VS Code, Copilot CLI and the Copilot app provide one, signed in with the user's GitHub account. Don't add another to `.mcp.json`; two copies give two sets of identical tools |
 
-If either fails, stop and give the user the fix — `az login`, or
-`az extension add --name azure-devops` — rather than working around it. Azure
-DevOps lives in the global Azure cloud: when `az cloud show --query name` is not
-`AzureCloud`, say so rather than signing in somewhere else. There is
-no token to ask for: `az login` is the identity, and these commands never request,
-echo or store a credential. A repository in an organization that sign-in
-cannot reach is the one exception, and `init.md` covers it: the user signs in
-there with `az devops login`, themselves.
+The procedures name tools as examples, such as `wit_work_item` or
+`create_pull_request`. Names differ between server versions, and hosts add
+prefixes such as `ado-` or `mcp_ado_`. Choose the tool by what it does; when no
+tool does what a step needs, say so rather than guessing. Many tools take an
+`action`, such as reading several work items at once.
 
-On every read, ask for the fields you need with `--query` and `-o tsv`: a whole
-work item is sixty fields, and you usually want two. `work-items.md` has the
-commands.
+`git` is used only for the local working copy: branches, commits, pushes and the
+`git config` below. It is not a way round either server.
 
-### Running commands on Windows
+Before the first call of a session, make one cheap read on each server the step
+needs: list the projects on Azure DevOps, and read the signed-in user on GitHub.
+If a server's tools are missing or the call fails, stop. Say which server, and that
+the user should start it or sign in to it from their MCP settings. Don't fall back
+to a command line or a direct HTTP request. Signing in belongs to the MCP host:
+never ask for, receive or store a token.
 
-On Windows `az` is a batch file, so its arguments pass through `cmd.exe`, which
-treats `&`, `|`, `(`, `)`, `<`, `>` and `^` as its own. A URL containing
-`&api-version` or a `--query` containing a filter breaks in ways that look like
-unrelated errors. From PowerShell:
+On reads, ask only for what you need: reading work items takes a field list, and a
+work item has sixty fields when you usually want two. Ask for relations only when
+you need links.
 
-- Pass query-string parameters with `--uri-parameters`, for example
-  `--uri-parameters api-version=7.1 '$expand=relations'`, not in the URL.
-- Keep `--query` to plain field paths; filter the JSON with `ConvertFrom-Json`.
-- Put request bodies in a file and pass `--body @file.json`. Write the file with
-  `Set-Content`; `printf` doesn't exist in PowerShell.
-- For anything that loops, counts or joins results, use `scripts/status.mjs` or
-  write a short script instead of chaining shell commands.
+### What the servers can't do
 
-### Helper script
+| Task | Who does it, and where |
+|---|---|
+| Create an Area Path | A project administrator: Project settings > Boards > Project configuration > Areas |
+| Connect a GitHub repository to Azure Boards, or check that it is | A project administrator: Project settings > GitHub connections |
+| Set Azure Repos branch policies | A project administrator: Project settings > Repositories > Policies |
+| Protect a GitHub branch | A repository administrator: Settings > Rules |
 
-`scripts/status.mjs`, in the `azdo` skill folder, reads the configuration, every
-requirement, its tasks and the GitHub pull requests in a few calls, and prints each
-requirement's stage as JSON. The wizard uses it. Run it from the repository root
-with `node .github/skills/azdo/scripts/status.mjs`. It signs in with
-`az account get-access-token` and never stores a token.
+When a step needs one of these, say exactly what to do and where, wait for the user
+to confirm it's done, then check what you can through the servers. Never report it
+as done yourself.
 
 ### Configuration
 
@@ -159,9 +153,6 @@ git config --local --get-regexp '^azdospec\.'
 | `azdospec.repo-host` | `azure-repos`, `github` or `external` — see below |
 | `azdospec.design-page` | Optional. Wiki path of the design document, such as `/TaskFlow Design Document` |
 
-`$ORG` is `https://dev.azure.com/<organization>` and `$PROJECT` the project, from
-these keys.
-
 A clone configured before `azdospec.repo-host` existed has no value for it. Derive
 it from the remote as below, and offer to record it with `/azdo-init`.
 
@@ -180,22 +171,13 @@ git remote get-url origin
 | SSH | `git@ssh.dev.azure.com:v3/<organization>/<project>/<repository>` |
 | Legacy HTTPS | `https://<organization>.visualstudio.com/[DefaultCollection/]<project>/_git/<repository>` |
 | Legacy SSH | `<organization>@vs-ssh.visualstudio.com:v3/<organization>/<project>/<repository>` |
+| GitHub HTTPS | `https://github.com/<owner>/<repository>[.git]` |
+| GitHub SSH | `git@github.com:<owner>/<repository>[.git]` |
 
-An SSH host that matches neither may be an alias from `~/.ssh/config`. Resolve it
-with `ssh -G <host> | awk '$1=="hostname"{print $2}'` and read the path as above.
-Project and repository are URL-encoded in the remote: decode them, so `%20` is a
-space.
-
-`$REPO_ORG` is `https://dev.azure.com/<organization>` and `$REPO_PROJECT` the
-project, from the remote.
-
-A GitHub remote has one of these forms, and gives `$GH_REPO` as
-`<owner>/<repository>`:
-
-| Remote | Form |
-|---|---|
-| HTTPS | `https://github.com/<owner>/<repository>[.git]` |
-| SSH | `git@github.com:<owner>/<repository>[.git]` |
+An SSH host that matches none of these may be an alias from `~/.ssh/config`; ask
+the user which host it stands for. Project and repository are URL-encoded in the
+remote: decode them, so `%20` is a space. A GitHub remote gives the owner and
+repository that every GitHub tool takes.
 
 ### Repository host
 
@@ -203,29 +185,25 @@ A GitHub remote has one of these forms, and gives `$GH_REPO` as
 
 | Value | Meaning | Work item references | Branches and pull requests |
 |---|---|---|---|
-| `azure-repos` | Azure Repos in the backlog's organization | `AB#<id>` | `az repos` |
-| `github` | GitHub repository connected to the backlog's project through the Azure Boards app | `AB#<id>` | `git` and `gh` |
-| `external` | Anything else, including Azure Repos in another organization and an unconnected GitHub repository | `EXT-<id>` | `git`, plus `az repos` when on Azure DevOps |
+| `azure-repos` | Azure Repos in the backlog's organization | `AB#<id>` | Azure DevOps `repo_create_branch`, `repo_pull_request_write` |
+| `github` | GitHub repository connected to the backlog's project through the Azure Boards app | `AB#<id>` | GitHub `create_branch`, `create_pull_request` |
+| `external` | Anything else, including Azure Repos in another organization and an unconnected GitHub repository | `EXT-<id>` | The server for the host it lives on |
 
 Only `github` needs a verified connection: the Azure Boards app links an `AB#<id>`
 in a commit message or pull request description to a work item only when the
-repository is connected to that project. Verify it as `init.md` describes rather
-than assuming it. When the connection is missing, the repository is `external`.
+repository is connected to that project. `init.md` and `apply.md` say how that is
+confirmed. When the connection is missing, the repository is `external`.
 
 With `github`, everything except code — work items, wiki, test plans — stays in
-Azure DevOps, under `--org $ORG --project $PROJECT`. Branches, commits and pull
-requests use `git` and `gh` against `$GH_REPO`. Never pass a GitHub repository
-to `az repos`, and never configure GitHub Actions, secrets or repository
-settings as a side effect of a command that did not ask for it.
+Azure DevOps. Never pass a GitHub repository to the Azure DevOps repository tools,
+and never change GitHub Actions, secrets or repository settings as a side effect of
+a step that did not ask for it.
 
 ### Which organization each call goes to
 
-`az repos` takes `--org $REPO_ORG --project $REPO_PROJECT`. Everything else —
-work items, wiki, test plans, `az rest` — takes `--org $ORG --project $PROJECT`.
-
-Name `--org` on every call. Without it the extension detects the organization
-from the remote, which is the wrong one whenever the two differ. Never change the
-user's defaults with `az devops configure`.
+An Azure DevOps MCP server serves one organization, the one in its URL. The `ado`
+server must be the backlog's, `azdospec.organization`; check before the first
+write. Name the project on every call that takes one.
 
 ### Split organizations
 
@@ -235,6 +213,11 @@ The repository and the backlog are in **split organizations** when
 Azure DevOps nor a connected GitHub repository. It is the usual shape of consulting work:
 the code lives in the client's organization, the backlog in the consultancy's,
 and the client cannot open the backlog.
+
+Branches and pull requests in another Azure DevOps organization need a second
+server entry in `.mcp.json`, such as `ado-<organization>` with
+`https://mcp.dev.azure.com/<organization>`. Use it for the repository only;
+everything about work items still goes to `ado`.
 
 Links between a work item and a branch, a commit or a pull request exist only
 inside one organization. In split organizations nothing is linked, and nothing

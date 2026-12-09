@@ -12,13 +12,13 @@ produces `ADDED` requirements for things that already exist.
 
 | Store | Where to read |
 |---|---|
-| `testplans` | Test cases of the suite for that Area Path — `az rest` on `testplan/Plans/<plan>/Suites/<suite>/TestCase`, then `az boards work-item show` on each |
-| `wiki` | `az devops wiki page show --wiki <wiki> --path "<area path>" --include-content --query content -o tsv` |
-| `epic` | `az boards work-item show --id <epic> --query 'fields."System.Description"' -o tsv` |
-| `none` | `az boards query --wiql` for Done requirement-category items `UNDER` that Area Path |
+| `testplans` | The test cases in the suite named for that Area Path: `testplan` to find the suite and its cases, then `wit_work_item` with `get_batch` for their steps |
+| `wiki` | The page for that Area Path, with `wiki`, action `get_page`, including content |
+| `epic` | The description of the capability Epic, with `wit_work_item` |
+| `none` | Done requirement-category items `UNDER` that Area Path, with `wit_query`, action `wiql` |
 
-When the capability is new, say so — the whole change is then `ADDED`, and
-propose will create the Area Path.
+When the capability is new, say so — the whole change is then `ADDED`, and its
+Area Path has to be created before anything is filed under it.
 
 ## 2. Ask what is missing
 
@@ -89,34 +89,25 @@ Then ask for approval, and offer to adjust.
 Only after approval. Search for an existing item with the same title and the
 `azdospec` tag before creating each one, with the query in `work-items.md`.
 
-A new capability needs its Area Path first:
-
-```bash
-az boards area project create --name "<capability>" --path "\\$PROJECT\\Area\\<area root>"
-```
+A new capability needs its Area Path first, and neither server can create one.
+Before creating anything, name the Area Paths that don't exist yet and ask the user
+to have a project administrator add them under the area root, as `rules.md`
+describes. Continue once they confirm; a work item filed under a missing Area Path
+is refused.
 
 Order matters: create the Feature first and keep its id, so the requirements can
 be linked to it in the same pass. Then apply the links — `Parent` on each
 requirement, then `Related` for cross-capability requirements and for what a
 `MODIFIED` or `REMOVED` supersedes, then `Predecessor` on the requirement that
-waits. `work-items.md` has the commands.
+waits. `work-items.md` has the tools.
 
 When the spec store is `testplans`, create one `Test Case` work item per
-scenario in the `Design` state, in the requirement's Area Path, then add them to
-the suite for that Area Path and link each requirement `Tested By` its cases. With
-the MCP tools, the test case tool links the requirement and the suite tool adds the
-cases. With the CLI, write the body to `cases.json`, as
-`[{"workItem": {"id": <case-id>}}]`, then:
-
-```bash
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method post \
-  --url "$ORG/$PROJECT/_apis/testplan/Plans/<test-plan-id>/Suites/<suite-id>/TestCase" \
-  --uri-parameters api-version=7.1 --body @cases.json
-```
-
-A capability with no suite yet gets one, a `staticTestSuite` named for the Area
-Path under the plan's root suite, by posting to `testplan/Plans/<test-plan-id>/suites`.
-They stay in `Design` until archive accepts them.
+scenario in the `Design` state, in the requirement's Area Path, with
+`testplan_test_case_write`, linked to the requirement it tests. Then add the cases
+to the suite named for that Area Path with `testplan_test_suite_write`, action
+`add_test_cases`. A capability with no suite yet gets one first: a static suite
+named for the Area Path under the plan's root suite, created with the same tool,
+action `create`. The cases stay in `Design` until archive accepts them.
 
 ## 6. Report
 

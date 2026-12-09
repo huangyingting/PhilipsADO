@@ -3,7 +3,7 @@ name: azdo
 description: Start here for the AzDoSpec workflow, spec-driven development with the backlog, wiki and test plans in Azure DevOps and the code in Azure Repos or a connected GitHub repository. Shows where each requirement stands (not set up, draft, ready to build, in progress, ready to archive) and offers the next step among /azdo-init, /azdo-propose, /azdo-apply and /azdo-archive. Use when the user runs /azdo, asks what to do next, or asks about this Azure Boards spec workflow.
 argument-hint: "[requirement ID]"
 license: MIT. Derived from AzDOSpec 0.4.0 by Gn0m0-dei; see LICENSE.
-compatibility: Requires git and the Azure CLI with the azure-devops extension, signed in with `az login`. A GitHub repository also requires the GitHub CLI (`gh`), signed in.
+compatibility: Requires git, the Azure DevOps MCP server (the `ado` entry in `.mcp.json`) and, for a GitHub repository, the GitHub MCP server that comes with VS Code, Copilot CLI or the Copilot app.
 metadata:
     author: PhilipsADO team
     version: 1.1.0

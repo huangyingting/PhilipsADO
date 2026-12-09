@@ -1,10 +1,8 @@
-# Work Items — Types, Fields, Links and Commands
+# Work Items — Types, Fields, Links and Tools
 
-Read this before creating or updating anything in Azure Boards.
-
-Throughout, `$ORG` and `$PROJECT` are the backlog's, from the configuration
-`rules.md` describes. Every command takes `--org $ORG`, and every command that
-accepts it takes `--project $PROJECT`; they are left out below.
+Read this before creating or updating anything in Azure Boards. Every tool here is
+on the Azure DevOps server, and every call names the backlog's project,
+`azdospec.project`.
 
 ---
 
@@ -21,36 +19,14 @@ than silently creating something else.
 | Requirement | User Story | Product Backlog Item | Requirement | Issue |
 | Work | Task | Task | Task | Task |
 
-The requirement level is the *Requirements category* of the process. Read it
-rather than guessing the name — that is what makes the same procedure work on
-all four processes:
-
-```bash
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-  --url "$ORG/$PROJECT/_apis/wit/workitemtypecategories/Microsoft.RequirementCategory?api-version=7.1" \
-  --query defaultWorkItemType.name -o tsv
-```
+The requirement level is the *Requirements category* of the process. Find which
+of these types the project has with `wit_work_item`, action `get_type`; its states
+and their categories come from the same call. WIQL can also select the category
+directly: `[System.WorkItemType] IN GROUP 'Microsoft.RequirementCategory'`.
 
 Basic has no Feature level. On a Basic project, a change becomes a single Issue
 and its requirements become the checklist in the description; say so instead of
 inventing a hierarchy the project cannot hold.
-
-## Reaching what the extension lacks
-
-`az boards`, `az repos` and `az devops wiki` cover almost everything. Test Plans
-and the Requirements category above have no command group; for those, call the
-REST API with `az rest`. The `--resource` value is the Azure DevOps application
-id, and it makes `az rest` sign the call with the same `az login` identity as
-every other command — no token of its own:
-
-```bash
-az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method post \
-  --url "$ORG/$PROJECT/_apis/<route>?api-version=7.1" \
-  --body @body.json
-```
-
-Write the body to a file. Nothing with HTML or quotes in it goes on the command
-line.
 
 ## What a change creates
 
@@ -73,7 +49,7 @@ invisible to every board, query and report that looks for them.
 | Content | Field |
 |---|---|
 | Title | `System.Title` |
-| Body | `System.Description` (HTML) |
+| Body | `System.Description` |
 | Capability | `System.AreaPath` |
 | Sprint | `System.IterationPath` |
 | Tags | `System.Tags` — always includes `azdospec`; see below for the others |
@@ -87,6 +63,9 @@ The tags this workflow reads:
 | `ADDED`, `MODIFIED`, `REMOVED` | Requirements | The delta, see below | `propose` |
 | `approved` | Requirements | The product owner accepted it | The product owner |
 | `manual` | Tasks | Done by a person, not by code | `apply` |
+
+Tags are one field, separated by `; `. Setting it replaces every tag, so read the
+current value and add to it.
 
 **Requirement-category item**
 
@@ -102,58 +81,40 @@ The tags this workflow reads:
 |---|---|
 | Estimate in hours | `Microsoft.VSTS.Scheduling.RemainingWork` |
 
-### Writing them
+## Tools
 
-With the MCP tools, pass the fields as structured values; HTML and Markdown keep
-their line breaks and need no escaping. With the CLI:
+| To | Tool and action |
+|---|---|
+| Create an item | `wit_work_item_write`, `create` |
+| Create tasks under a requirement | `wit_work_item_write`, `add_child` |
+| Change fields, state or tags | `wit_work_item_write`, `update`, or `update_batch` for several items |
+| Read one or many items | `wit_work_item`, `get` or `get_batch`, with the fields you need; expand relations to see links |
+| Run a query | `wit_query`, `wiql` |
+| Link two items | `wit_work_item_link_write`, `link` |
+| Add a progress comment | `wit_work_item_comment_write`, `add` |
 
-```bash
-az boards work-item create --type "<type>" --title "<title>" \
-  --area "<area path>" --iteration "<iteration path>" \
-  --fields "System.Tags=azdospec; ADDED" \
-           "Microsoft.VSTS.Common.AcceptanceCriteria=<html>" \
-           "System.Description=<html>" \
-  --query id -o tsv
-```
+Description, acceptance criteria and comments accept Markdown; say so with the
+field's format. Pass values as they are: the tools take structured arguments, so
+nothing needs escaping and line breaks survive.
 
-HTML fields go through `--fields` as one line each — `<div>…</div>` per
-paragraph, no line breaks inside the value. Azure DevOps keeps the markup and
-adds a space before each closing tag when it stores it; that is the server, not
-you. Double quotes inside a value must be escaped for the shell, or replaced with
-`&quot;`.
-
-`az boards work-item update --id <id>` takes the same `--fields`, plus
-`--state`, `--iteration`, `--assigned-to` and `--discussion "<html>"` for a
-comment.
-
-### Reading them
-
-```bash
-az boards work-item show --id <id> \
-  --query '{state: fields."System.State", iteration: fields."System.IterationPath"}' -o tsv
-```
-
-`show` takes `--id` and `--org` only — no `--project`. Always `--query` the
-fields you need.
+To change a field another person may be editing, read the item's revision first
+and make the update conditional on it, so the update fails rather than overwriting
+their change.
 
 ## Links
 
-| Relationship | `--relation-type` | Reference name |
+| Relationship | Link type | Reference name |
 |---|---|---|
-| Parent → child | `Child` | `System.LinkTypes.Hierarchy-Forward` |
-| Child → parent | `Parent` | `System.LinkTypes.Hierarchy-Reverse` |
-| Must finish first | `Predecessor` | `System.LinkTypes.Dependency-Reverse` |
-| Follows | `Successor` | `System.LinkTypes.Dependency-Forward` |
-| Related | `Related` | `System.LinkTypes.Related` |
-| Verified by a test | `Tested By` | `Microsoft.VSTS.Common.TestedBy-Forward` |
+| Parent → child | Child | `System.LinkTypes.Hierarchy-Forward` |
+| Child → parent | Parent | `System.LinkTypes.Hierarchy-Reverse` |
+| Must finish first | Predecessor | `System.LinkTypes.Dependency-Reverse` |
+| Follows | Successor | `System.LinkTypes.Dependency-Forward` |
+| Related | Related | `System.LinkTypes.Related` |
+| Verified by a test | Tested By | `Microsoft.VSTS.Common.TestedBy-Forward` |
 
-```bash
-az boards work-item relation add --id <child> --relation-type Parent --target-id <parent>
-```
-
-The relation is read from the item given as `--id`: a requirement gets its
-`Parent`, the task that waits gets its `Predecessor`, the requirement gets
-`Tested By` its test case.
+The link is added on the item it describes: a requirement gets its `Parent`, the
+item that waits gets its `Predecessor`, the requirement gets `Tested By` its test
+case. Read the item's relations first and skip a link it already has.
 
 A work item holds at most 1000 links and 100 tags; long text fields hold up to
 one million characters.
@@ -203,16 +164,14 @@ Where the two disagree, the link wins and archive reports the drift.
 
 Before creating anything, search the project for an open item with the same
 title and the `azdospec` tag. If one exists, update it instead of creating a
-duplicate, and tell the user you did.
+duplicate, and tell the user you did. With `wit_query`, action `wiql`:
 
-```bash
-az boards query --wiql "SELECT [System.Id] FROM WorkItems
-  WHERE [System.TeamProject] = @project
-    AND [System.Tags] CONTAINS 'azdospec'
-    AND [System.Title] = '<title>'
-    AND [System.State] NOT IN ('Done', 'Closed', 'Removed')" \
-  --query "[].id" -o tsv
+```sql
+SELECT [System.Id] FROM WorkItems
+WHERE [System.TeamProject] = @project
+  AND [System.Tags] CONTAINS 'azdospec'
+  AND [System.Title] = '<title>'
+  AND [System.State] NOT IN ('Done', 'Closed', 'Removed')
 ```
 
-An empty result prints nothing at all, not an empty list. `Done` and `Closed`
-cover the Completed state of every stock process.
+`Done` and `Closed` cover the Completed state of every stock process.
