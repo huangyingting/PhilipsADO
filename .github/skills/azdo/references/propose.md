@@ -20,6 +20,9 @@ produces `ADDED` requirements for things that already exist.
 When the capability is new, say so — the whole change is then `ADDED`, and its
 Area Path has to be created before anything is filed under it.
 
+When the idea turns out to be something broken — the product doesn't do what the
+spec already says — it is a bug, not a change. Say so and offer `/azdo-bug`.
+
 ## 2. Ask what is missing
 
 Do not invent requirements, acceptance criteria or scope. What you need before

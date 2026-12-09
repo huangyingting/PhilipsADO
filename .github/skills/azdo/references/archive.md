@@ -17,10 +17,13 @@ A `manual` task is closed by the person who did the work. If one is open, name i
 and what it needs, and stop. Never close it yourself, even when the user says it's
 done: ask them to close it, so the record shows who confirmed it.
 
-When CI reports results to the test plan, read the latest outcome of each of the
-requirement's test cases from its suite's test points, with `testplan`. A failed
-case stops the archive. A case with no result is listed for the user to confirm it
-was tested by hand.
+When CI reports results to the test plan, check the latest outcome of each of the
+item's test cases. Find the latest CI run on the default branch with GitHub
+`actions_list`, read the log of its *Report test results* job with `get_job_logs`,
+and take the Azure Test Plans run ID from the line `Published test run <id>`. Then
+read that run with `testplan_test_run`, action `get_results`. A failed case stops
+the archive. A case with no result, or a run older than the merge, is listed for the
+user to confirm the case was tested by hand or to wait for the next run.
 
 The tasks are the requirement's children: read the requirement with
 `wit_work_item`, relations expanded, then the tasks' states with `get_batch`.
@@ -35,7 +38,18 @@ When there is no branch or no merged pull request — the branch was deleted
 with no local copy, or the remote is on another host — ask the user whether
 it merged rather than assuming either way.
 
+**A bug** is finished when its fix is merged, which in Agile and CMMI leaves it
+`Resolved`, its `manual` tasks are closed, and its test case passed on the default
+branch. A bug that is `Resolved` but whose test case failed or has no result is not
+fixed yet: say so, and leave it `Resolved` for the user to reopen or retest.
+
 ## 2. Apply the deltas
+
+A bug has no delta tag: it brings the product back in line with the spec. When
+`/azdo-bug` created a test case for it, treat that case as `ADDED` below, so the
+spec gains the scenario that was missing. When its test case already existed,
+nothing in the spec changes. A bug carries no Decisions, so the design page stays
+as it is.
 
 For each requirement, read its delta tag and update the spec store accordingly.
 
@@ -93,6 +107,9 @@ is what no longer exists. Close the Feature only when every requirement under it
 is closed.
 
 Use `Removed`, not that state, only for work that was abandoned without being built.
+
+Close a bug the same way, from `Resolved` to `Closed` in Agile and CMMI. In Scrum and
+Basic the merge already moved it to `Done`; leave it there.
 
 ## 4. Report
 

@@ -1,6 +1,7 @@
 # Apply — Implement an Approved Change
 
-Turns an approved requirement into tasks, a branch, commits and a pull request.
+Turns an approved requirement or bug into tasks, a branch, commits and a pull request.
+A bug follows the same steps; where it differs, the step says so.
 
 ---
 
@@ -38,6 +39,10 @@ derived, so leaving a real dependency unlinked costs you a conflict later.
 Replace the checklist in the description with nothing: the tasks are the
 checklist now, and two copies of the same list diverge within a day.
 
+**A bug** is its own unit of work and gets no code tasks. Create a `manual` task only
+for work outside the code that the fix needs, such as changing a setting in a cloud
+environment.
+
 ## 3. Derive the streams
 
 Group the tasks into streams that touch different files and have no dependency
@@ -71,6 +76,8 @@ Otherwise name it for the item:
 | `azure-repos` | `feature/AB<id>-<slug>` |
 | `github` | `feature/AB<id>-<slug>` |
 | `external` | `feature/EXT-<id>-<slug>` |
+
+A bug's branch starts with `fix/` instead of `feature/`.
 
 Create it locally from the default branch and push it with `git push -u origin
 <branch>`. Branches, commits and pushes are the one place `git` is used: the code
@@ -111,8 +118,23 @@ Write automated tests for the requirement's test cases. A test that checks a tes
 case puts its ID in the test's name as `[TC<id>]`, for example
 `it('rejects an expired token [TC1117]', …)`. CI reads those IDs to report each
 run's results against the test plan, so a case with no tagged test shows as never
-run. A case that can only be tested by hand, such as a sign-in through a browser
-or a check of cloud settings, gets no tag; say so in the pull request.
+run.
+
+Test each scenario at the lowest level that can check it: rules and edge cases in
+unit and API tests, and only whole user flows through the UI. A scenario that a user
+performs in a browser gets a Playwright test in `e2e/tests/<capability>/`, written as
+`e2e/README.md` describes: `test` from `fixtures.js`, the `[TC<id>]` in its title,
+and the capability's tag, such as `@web`. Add `@smoke` only when it covers the core
+path every release must keep working.
+
+A case that can only be tested by hand, such as a sign-in that needs a real person's
+multi-factor prompt, or a check of cloud settings, gets no tag; say so in the pull
+request.
+
+**A bug** is fixed test first. Write the test for its test case and run it to see it
+fail for the reason the bug describes; a test that passes before the fix proves
+nothing. Then fix the code until it passes. Fix only the bug: a refactoring or an
+improvement noticed on the way is a requirement of its own.
 
 Post a progress comment on the requirement at each milestone — a stream
 finished, a decision taken, a blocker hit — with `wit_work_item_comment_write`,
@@ -160,6 +182,19 @@ first item transitions. Leave `manual` tasks out of the `Fixes` list: merging
 code doesn't do them. The requirement carries `AB#<id>` without a keyword, so
 merging closes the code tasks but leaves the requirement for `/azdo-archive`.
 Merging into any branch other than the default links but transitions nothing.
+
+**A bug** is the item the pull request fixes, so it takes the keyword:
+
+```markdown
+<what was wrong, and what the fix changes>
+
+Fixes AB#<bug id>
+```
+
+`Fixes` moves an item to the first state of the Resolved category, and to the
+Completed category only when there is none. An Agile or CMMI bug therefore becomes
+`Resolved` on merge, fixed but not yet confirmed; `/azdo-archive` closes it once its
+test passes on the default branch. In Scrum and Basic it goes straight to `Done`.
 
 When the repository runs the work item check described in the `azdo` README, a pull
 request whose description has no `AB#<id>` fails it and can't be merged.

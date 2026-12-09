@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CI only. Reports automated test results against the Azure Test Plans test cases they
-// check. A test names its test case as [TC<id>]. Usage:
-//   node publish-test-results.mjs --junit <file> [--run-name <name>] [--build-url <url>] [--dry-run]
+// check. A test names its test case as [TC<id>]. Usage, with --junit once per report:
+//   node publish-test-results.mjs --junit <file> [--junit <file>] [--run-name <name>] [--build-url <url>] [--dry-run]
 // Reads AZDO_ORGANIZATION, AZDO_PROJECT, AZDO_TEST_PLAN_ID and AZDO_TOKEN, a personal
 // access token with Test Management (Read & write), from the environment.
 import { readFileSync } from 'node:fs';
@@ -112,10 +112,11 @@ export function summarise(tests) {
 }
 
 function parseArgs(argv) {
-  const args = { dryRun: false };
+  const args = { dryRun: false, junit: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--dry-run') args.dryRun = true;
+    else if (arg === '--junit') args.junit.push(argv[++i]);
     else if (arg.startsWith('--')) args[arg.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = argv[++i];
   }
   return args;
@@ -134,10 +135,12 @@ async function testPointsByCase(client, planId) {
   return points;
 }
 
+/** Reports one run for every test case named in any of the reports; `junit` is a path or a list of paths. */
 export async function publish({ junit, organization, project, plan, token, runName, buildUrl, dryRun, log = console.log }) {
-  const results = summarise(parseJUnit(readFileSync(junit, 'utf8')));
+  const files = [junit].flat();
+  const results = summarise(files.flatMap((file) => parseJUnit(readFileSync(file, 'utf8'))));
   const report = [...results].map(([id, r]) => `${id}\t${r.outcome}\t${r.tests.length} test(s)`);
-  log(`Test cases found in ${junit}: ${results.size}`);
+  log(`Test cases found in ${files.join(', ')}: ${results.size}`);
   for (const line of report) log(`  TC${line}`);
   if (results.size === 0) return { published: false, reason: 'No test names carry [TC<id>].' };
   if (dryRun) return { published: false, reason: 'Dry run.' };
@@ -196,7 +199,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   };
   const required = { junit: '--junit', organization: 'AZDO_ORGANIZATION', project: 'AZDO_PROJECT', plan: 'AZDO_TEST_PLAN_ID', token: 'AZDO_TOKEN' };
   const missing = Object.entries(required)
-    .filter(([key]) => !options[key] && (key === 'junit' || !options.dryRun))
+    .filter(([key]) => (key === 'junit' ? options.junit.length === 0 : !options[key] && !options.dryRun))
     .map(([, name]) => name);
   if (missing.length) {
     process.stderr.write(`Missing: ${missing.join(', ')}\n`);

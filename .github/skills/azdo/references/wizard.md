@@ -17,9 +17,19 @@ comes next. `/azdo` runs only this procedure.
 | — | Manual tasks | The people named on them | Every `manual` task is closed |
 | 4 | `/azdo-archive [id]` | Assistant | The spec store is updated and the requirement is closed |
 
+Bugs take a shorter path through the same steps:
+
+| Step | Command | Who acts | Finished when |
+|---|---|---|---|
+| Report | `/azdo-bug <what went wrong>` | Assistant drafts, user approves the draft | The Bug exists, `Tested By` its test case |
+| — | Triage | Product owner | It has a priority, carries `approved` and is in an iteration below the project root |
+| Fix | `/azdo-apply [id]` | Assistant | The pull request with `Fixes AB#<id>` is open |
+| — | Review and merge | Reviewers | Merged; the bug is `Resolved` |
+| Close | `/azdo-archive [id]` | Assistant | Its test passed on the default branch and the bug is closed |
+
 `/azdo` shows where things stand and offers the next step at any time.
-`/azdo:init`, `/azdo:propose`, `/azdo:apply` and `/azdo:archive`, the Claude Code
-form, mean the same as the `/azdo-…` commands.
+`/azdo:init`, `/azdo:propose`, `/azdo:bug`, `/azdo:apply` and `/azdo:archive`, the
+Claude Code form, mean the same as the `/azdo-…` commands.
 
 ## 1. Work out where things stand
 
@@ -27,20 +37,21 @@ Read only. Nothing in this section writes to Azure DevOps or the repository.
 
 1. Read the configuration with `git config --local --get-regexp '^azdospec\.'`.
    If it is empty, the only possible step is `/azdo-init`; skip to section 3.
-2. Find the requirements with one query — `wit_query`, action `wiql`:
+2. Find the requirements and bugs with one query — `wit_query`, action `wiql`:
 
    ```sql
    SELECT [System.Id] FROM WorkItems
    WHERE [System.TeamProject] = @project
-     AND [System.WorkItemType] IN GROUP 'Microsoft.RequirementCategory'
+     AND ([System.WorkItemType] IN GROUP 'Microsoft.RequirementCategory'
+       OR [System.WorkItemType] IN GROUP 'Microsoft.BugCategory')
      AND [System.Tags] CONTAINS 'azdospec'
      AND [System.State] <> 'Removed'
    ORDER BY [System.Id]
    ```
 
 3. Read them in one call — `wit_work_item`, action `get_batch`, relations
-   expanded — for their title, state, iteration, tags, parent, children and
-   predecessors.
+   expanded — for their type, title, state, iteration, tags, severity, parent,
+   children and predecessors.
 4. Read every child task and every predecessor in one more `get_batch`, with the
    fields title, type, state and tags.
 5. List the repository's pull requests once — GitHub `list_pull_requests` with
@@ -61,6 +72,11 @@ Each requirement is in exactly one stage:
 | Ready to archive | Every task in the Completed category and the pull request merged | `/azdo-archive <id>` |
 | Archived | The requirement is in the Completed category | Nothing |
 
+A bug uses the same stages with three differences. A draft bug is **waiting for
+triage**. A bug needs no code tasks: it is in progress once it is `Active` or has a
+pull request. And it is **ready to archive** once its pull request is merged, which
+leaves it `Resolved` in Agile and CMMI, and its `manual` tasks are closed.
+
 Flag, without changing the stage, a requirement that has tasks but no `approved`
 tag or no iteration, and any task missing the `azdospec` tag.
 
@@ -69,18 +85,22 @@ category is `Done` in Scrum and Basic and `Closed` in Agile and CMMI.
 
 ## 2. Show the progress
 
-A short table — ID, title, stage, next action — with the archived requirements
+A short table — ID, type, title, stage, next action — with the archived items
 counted rather than listed. Then one recommended next step, chosen in this order:
 
-1. A requirement ready to archive: it closes finished work.
-2. A requirement ready to build whose `Predecessor` items are archived. One whose
+1. A requirement or bug ready to archive: it closes finished work.
+2. A `1 - Critical` or `2 - High` bug ready to fix, or waiting for triage: a broken
+   product comes before new behaviour.
+3. A requirement ready to build whose `Predecessor` items are archived. One whose
    predecessors are unfinished is ready but not recommended; say what it waits for.
-3. An open pull request waiting for review.
-4. Manual tasks waiting on a person, named with who must act.
-5. Drafts waiting for the product owner.
-6. With no requirements at all, `/azdo-propose`.
+   Lower-severity bugs ready to fix rank with these, by priority.
+4. An open pull request waiting for review.
+5. Manual tasks waiting on a person, named with who must act.
+6. Drafts waiting for the product owner, and bugs waiting for triage.
+7. With no requirements at all, `/azdo-propose`.
 
-Say in a sentence why that step comes next.
+Say in a sentence why that step comes next. `/azdo-bug` is always a valid
+alternative to offer when the user mentions something broken.
 
 ## 3. Offer the next step
 

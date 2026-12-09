@@ -19,6 +19,7 @@ Azure Boards rather than the filesystem.
 | Change | Feature — a single backlog item when there is one requirement, an Epic when it spans Features |
 | Requirement | Backlog item of the project's Requirements category, acceptance criteria in Gherkin, tagged `ADDED`, `MODIFIED` or `REMOVED` |
 | Task | Task, child of its requirement, created at apply time only |
+| Defect | Bug, in the capability's Area Path, `Tested By` the test case that proves it fixed |
 | Dependency | `Predecessor / Successor` between items, `Related` across capabilities |
 | Living spec | Spec store: `testplans`, `wiki`, `epic` or `none` |
 
@@ -30,10 +31,11 @@ Every item you create carries the tag `azdospec`.
 
 ## Approval and readiness
 
-A requirement is **approved** when it carries the tag `approved`, and **scheduled**
-when its iteration is below the project root. `/azdo-apply` needs both. Only a
+A requirement or a bug is **approved** when it carries the tag `approved`, and
+**scheduled** when its iteration is below the project root. `/azdo-apply` needs both. Only a
 person who decides for the backlog adds `approved`, on the board or by picking the
-wizard's approve step; Copilot never adds it on its own judgement.
+wizard's approve step; Copilot never adds it on its own judgement. For a bug, that
+person's triage is the approval: they also set its priority.
 
 The state says only whether work has started. `apply` moves the requirement to the
 process's first in-progress state (`Active` in Agile and CMMI, `Committed` in
@@ -75,15 +77,17 @@ rules and then follows its procedure, in this folder:
 | `/azdo` | `azdo` | `wizard.md` — where things stand and what to do next |
 | `/azdo-init` | `azdo-init` | `init.md` |
 | `/azdo-propose <idea>` | `azdo-propose` | `propose.md` |
+| `/azdo-bug <what went wrong>` | `azdo-bug` | `bug.md` |
 | `/azdo-apply [id]` | `azdo-apply` | `apply.md` |
 | `/azdo-archive [id]` | `azdo-archive` | `archive.md` |
 
-`/azdo:init`, `/azdo:propose`, `/azdo:apply` and `/azdo:archive` mean the same as
-the hyphenated commands. A question about this workflow without a command is
+`/azdo:init`, `/azdo:propose`, `/azdo:bug`, `/azdo:apply` and `/azdo:archive` mean the
+same as the hyphenated commands. A question about this workflow without a command is
 answered by running `/azdo`.
 
-`work-items.md` covers types, fields, links and delta tags, and
-applies to all four steps. Read the procedure for the command you are running; do not
+`apply` and `archive` take a requirement or a bug; where they differ for a bug, their
+procedures say so. `work-items.md` covers types, fields, links and delta tags, and
+applies to every step. Read the procedure for the command you are running; do not
 read them all. Every command ends with the last section of `wizard.md`,
 which offers the next step.
 
@@ -127,6 +131,7 @@ you need links.
 |---|---|
 | Create an Area Path | A project administrator: Project settings > Boards > Project configuration > Areas |
 | Connect a GitHub repository to Azure Boards, or check that it is | A project administrator: Project settings > GitHub connections |
+| Show bugs on the backlog with requirements | A project administrator: Project settings > Boards > Team configuration > Working with bugs |
 | Set Azure Repos branch policies | A project administrator: Project settings > Repositories > Policies |
 | Protect a GitHub branch | A repository administrator: Settings > Rules |
 
@@ -233,7 +238,7 @@ the repository keeps points at the backlog:
 
 ## Hard rules
 
-1. Never create, update or delete anything in Azure DevOps that the user hasn't approved. In `propose`, that is the draft shown to them. In `apply`, the product owner's approval of the requirement covers the tasks, links, state changes and progress comments that `apply.md` describes, and nothing beyond them. In `archive`, the merged pull request and finished tasks cover the spec and state changes `archive.md` describes. A blanket "don't ask me" does not waive this: condense the draft and ask for a one-word go-ahead.
+1. Never create, update or delete anything in Azure DevOps that the user hasn't approved. In `propose` and `bug`, that is the draft shown to them. In `apply`, the product owner's approval of the requirement or bug covers the tasks, links, state changes and progress comments that `apply.md` describes, and nothing beyond them. In `archive`, the merged pull request and finished tasks cover the spec and state changes `archive.md` describes. A blanket "don't ask me" does not waive this: condense the draft and ask for a one-word go-ahead.
 2. Never invent requirements or acceptance criteria. Ask for what is missing, grouped into one message.
 3. Never substitute a work item type, a destination or a field value silently. If the intended type does not exist in the project's process, say so and propose the mapping.
 4. Confirm organization and project before the first write of a session, and report every item you create with its ID and URL.

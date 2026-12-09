@@ -92,6 +92,11 @@ disappear from its backlog: check `get_team_settings`, and when sub-areas aren't
 included, ask a project administrator to tick **Include sub areas** in the team's
 area settings.
 
+The same settings say where bugs appear, as `bugsBehavior`. `/azdo-bug` files bugs
+for the product owner to rank alongside requirements, which needs `AsRequirements`.
+When it is anything else, ask a project administrator to choose **Bugs are managed with
+requirements** under **Team configuration > Working with bugs**.
+
 ## 4. Detect the spec store
 
 Look for the spec test plan first — another clone may already have created it.

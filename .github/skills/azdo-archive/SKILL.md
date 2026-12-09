@@ -1,7 +1,7 @@
 ---
 name: azdo-archive
-description: Step 4 of the AzDoSpec workflow. Checks that a requirement's tasks are done and its pull request is merged, merges its changes into the living specification, and closes it in Azure Boards. Use when the user runs /azdo-archive or /azdo:archive.
-argument-hint: "[requirement ID]"
+description: Step 4 of the AzDoSpec workflow. Checks that a requirement's or bug's tasks are done, its pull request is merged and its tests pass, merges its changes into the living specification, and closes it in Azure Boards. Use when the user runs /azdo-archive or /azdo:archive.
+argument-hint: "[requirement or bug ID]"
 disable-model-invocation: true
 ---
 
@@ -9,9 +9,9 @@ disable-model-invocation: true
 
 1. Read [the shared rules](../azdo/references/rules.md). They apply to every step.
    Without configuration, offer `/azdo-init` instead.
-2. Choose the requirement:
+2. Choose the requirement or bug:
    - With an ID after the command, use it.
-   - Without one, find the requirements that are ready to archive, as
+   - Without one, find the requirements and bugs that are ready to archive, as
      [the wizard](../azdo/references/wizard.md) describes. With one, say which and
      use it. With several, ask which. With none, say what each finished-looking
      requirement still needs.

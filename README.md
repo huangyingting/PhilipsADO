@@ -9,6 +9,7 @@ story becomes tested, merged code, who does what, and how to set up your machine
 | Folder | Holds |
 |---|---|
 | `api/` | The TaskFlow API |
+| `e2e/` | End-to-end UI tests (Playwright) |
 | `docs/` | The workflow guide |
 | `.github/skills/` | The `/azdo` Copilot commands that run the workflow |
 | `.github/workflows/`, `.github/scripts/` | CI checks and test-result reporting |

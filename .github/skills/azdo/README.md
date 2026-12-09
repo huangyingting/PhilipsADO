@@ -1,9 +1,7 @@
 # AzDoSpec skills for this repository
 
 Spec-driven development with the backlog, wiki and test plans in Azure DevOps and the
-code in GitHub. These skills are maintained here; they started from
-[AzDOSpec 0.4.0](https://github.com/Gn0m0-dei/azdospec) (MIT, see `LICENSE`) but no
-longer track it, so don't run `gh skill install` or `gh skill update` for them.
+code in GitHub. 
 
 This file is for whoever maintains the skills. For how to use the workflow, see the
 [development workflow guide](../../../docs/workflow.md).
@@ -15,8 +13,9 @@ This file is for whoever maintains the skills. For how to use the workflow, see 
 | `/azdo` | Shows where every requirement stands and offers the next step |
 | `/azdo-init` | Connects this clone to the Azure DevOps project (once per clone) |
 | `/azdo-propose <idea>` | Drafts requirements and test cases, creates them after approval |
-| `/azdo-apply [id]` | Builds an approved, scheduled requirement and opens a pull request |
-| `/azdo-archive [id]` | Merges a finished requirement into the spec and closes it |
+| `/azdo-bug <what went wrong>` | Reports a bug with its repro steps and test case, after approval |
+| `/azdo-apply [id]` | Builds an approved, scheduled requirement or bug fix and opens a pull request |
+| `/azdo-archive [id]` | Merges a finished requirement or fixed bug into the spec and closes it |
 
 ## How work moves
 
@@ -31,6 +30,10 @@ This file is for whoever maintains the skills. For how to use the workflow, see 
 5. Whoever does a `manual` task closes it. `/azdo-archive` then updates the test plan and the
    design page and closes the requirement.
 
+A bug takes the same road, shorter: `/azdo-bug` files it with a test case, the product owner
+triages it, `/azdo-apply` fixes it test first with `Fixes AB#<id>`, merging resolves it, and
+`/azdo-archive` closes it once its test passes on `main`.
+
 ## Where to change what
 
 This folder holds `/azdo` and everything the commands share. The other command
@@ -41,7 +44,7 @@ every step stays consistent.
 | To change | Edit |
 |---|---|
 | Rules every step follows: approval, manual tasks, where decisions live, commands | `references/rules.md` |
-| How a step works | `references/init.md`, `propose.md`, `apply.md` or `archive.md` |
+| How a step works | `references/init.md`, `propose.md`, `bug.md`, `apply.md` or `archive.md` |
 | Work item types, fields, links and tags | `references/work-items.md` |
 | How progress is worked out and the next step offered | `references/wizard.md` |
 | How test results reach the test plan | `../../scripts/publish-test-results.mjs`, `../../workflows/ci.yml` |
@@ -79,8 +82,9 @@ changes, and try the command on a real requirement before sharing it.
 
 **Checks.** `.github/workflows/work-item-check.yml` fails a pull request whose description
 has no `AB#<id>`; the label `no-work-item` exempts one, such as a dependency update.
-`.github/workflows/ci.yml` runs the API tests and the tests of the CI scripts in
-`.github/scripts`.
+`.github/workflows/ci.yml` has three jobs: *Tests* runs the API tests and the tests of the CI
+scripts in `.github/scripts`; *E2E* runs the Playwright tests in `e2e/`; *Report test
+results* publishes both to the test plan from `main`.
 
 **Branch protection.** Two rulesets on the default branch:
 
@@ -92,8 +96,9 @@ has no `AB#<id>`; the label `no-work-item` exempts one, such as a dependency upd
 
 Branch protection on a private repository needs GitHub Pro, Team or Enterprise.
 
-**Test results.** After each push to `main`, CI reports the results of tests tagged
-`[TC<id>]` to the test plan, as an automated test run. It needs these repository secrets:
+**Test results.** After each push to `main`, CI reports the results of API and E2E tests
+tagged `[TC<id>]` to the test plan, as one automated test run. It needs these repository
+secrets:
 
 | Secret | Value |
 |---|---|

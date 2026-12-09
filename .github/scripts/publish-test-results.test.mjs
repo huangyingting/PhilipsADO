@@ -22,6 +22,40 @@ const NODE_JUNIT = `<?xml version="1.0" encoding="utf-8"?>
 	<testcase name="no test case" time="0.001" classname="test" file="s.test.mjs"/>
 </testsuites>`;
 
+// Captured from Playwright's JUnit reporter, trimmed: describe titles join the name with
+// " › ", thrown errors are <error>, and a skip carries its reason as a property.
+const PLAYWRIGHT_JUNIT = `<testsuites id="" name="" tests="4" failures="1" skipped="1" errors="1" time="4.7">
+<testsuite name="tasks.spec.js" hostname="chromium" tests="4" failures="1" skipped="1" time="1.1" errors="1">
+<testcase name="passes &amp; &quot;quotes&quot; [TC1]" classname="tasks.spec.js" time="0.008">
+</testcase>
+<testcase name="fails &lt;here&gt; [TC2]" classname="tasks.spec.js" time="0.018">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results\\tasks-fails-here-TC2--chromium\\error-context.md]]
+]]>
+</system-out>
+<failure message="one is two" type="expect.toBe">
+<![CDATA[  Error: one is two
+    Expected: 2
+    Received: 1]]>
+</failure>
+</testcase>
+<testcase name="Task list › opens it [TC3]" classname="tasks.spec.js">
+<properties>
+<property name="skip" value="Set E2E_BASE_URL to the TaskFlow web app to run this test.">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="Sign-in › times out [TC4]" classname="tasks.spec.js" time="1.0">
+<error message="locator.fill: Error: strict mode violation: getByLabel(&apos;Task&apos;) resolved to 2 elements:" type="Error">
+<![CDATA[  Error: locator.fill: strict mode violation]]>
+</error>
+</testcase>
+</testsuite>
+</testsuites>`;
+
 describe('JUnit parsing', () => {
   it('reads names, outcomes and failure messages from Node reports', () => {
     const tests = parseJUnit(NODE_JUNIT);
@@ -35,6 +69,18 @@ describe('JUnit parsing', () => {
       ],
     );
     assert.equal(tests[0].durationMs, 0);
+  });
+
+  it('reads Playwright reports, including thrown errors and skips', () => {
+    assert.deepEqual(
+      parseJUnit(PLAYWRIGHT_JUNIT).map(({ name, outcome, message }) => ({ name, outcome, message })),
+      [
+        { name: 'passes & "quotes" [TC1]', outcome: 'passed', message: '' },
+        { name: 'fails <here> [TC2]', outcome: 'failed', message: 'one is two' },
+        { name: 'Task list › opens it [TC3]', outcome: 'skipped', message: '' },
+        { name: 'Sign-in › times out [TC4]', outcome: 'failed', message: "locator.fill: Error: strict mode violation: getByLabel('Task') resolved to 2 elements:" },
+      ],
+    );
   });
 
   it('finds every test case ID in a name', () => {
@@ -113,6 +159,27 @@ describe('publishing to Azure Test Plans', () => {
     assert.deepEqual(updates.map((u) => [u.id, u.outcome, u.state]), [[9000, 'Passed', 'Completed'], [9001, 'Failed', 'Completed']]);
     assert.match(updates[1].errorMessage, /boom <x>/);
     assert.deepEqual(calls.at(-1), { key: 'PATCH test/runs/77', body: { state: 'Completed' }, auth: calls[0].auth });
+  });
+
+  it('merges several reports into one run, so a test case fails if it fails in any of them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'junit-'));
+    const api = join(dir, 'api.xml');
+    const e2e = join(dir, 'e2e.xml');
+    writeFileSync(api, '<testsuites><testcase name="api passes [TC1]" time="0.1"/><testcase name="api passes [TC2]" time="0.1"/></testsuites>');
+    writeFileSync(e2e, PLAYWRIGHT_JUNIT);
+    const { calls, fetchImpl } = fakeAzureDevOps();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = fetchImpl;
+    try {
+      await publish({ junit: [api, e2e], organization: 'org', project: 'proj', plan: 1091, token: 'pat', log: () => {} });
+    } finally {
+      globalThis.fetch = realFetch;
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    assert.equal(calls.filter((c) => c.key === 'POST test/runs').length, 1);
+    const updates = calls.find((c) => c.key === 'PATCH test/Runs/77/results').body;
+    assert.deepEqual(updates.map((u) => [u.id, u.outcome]), [[9000, 'Passed'], [9001, 'Failed']]);
   });
 
   it('reports a rejected token instead of reading a sign-in page as data', async () => {

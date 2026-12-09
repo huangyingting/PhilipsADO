@@ -18,6 +18,7 @@ than silently creating something else.
 | Change | Feature | Feature | Feature | — |
 | Requirement | User Story | Product Backlog Item | Requirement | Issue |
 | Work | Task | Task | Task | Task |
+| Defect | Bug | Bug | Bug | Issue, tagged `bug` |
 
 The requirement level is the *Requirements category* of the process. Find which
 of these types the project has with `wit_work_item`, action `get_type`; its states
@@ -37,6 +38,9 @@ inventing a hierarchy the project cannot hold.
 | Requirement-category item | One per delta | The Feature, when there is one |
 | Task | One per checklist entry, created at apply time only | Its requirement |
 | Test Case | One per scenario, only when `azdospec.spec-store` is `testplans` | Linked, not parented |
+
+A bug is not part of a change. `/azdo-bug` creates it on its own, in the capability's Area
+Path, with at most one new test case; `apply` gives it tasks only for manual work.
 
 ## Fields
 
@@ -59,9 +63,9 @@ The tags this workflow reads:
 
 | Tag | On | Means | Added by |
 |---|---|---|---|
-| `azdospec` | Every item it creates | Belongs to this workflow | `propose`, `apply` |
+| `azdospec` | Every item it creates | Belongs to this workflow | `propose`, `bug`, `apply` |
 | `ADDED`, `MODIFIED`, `REMOVED` | Requirements | The delta, see below | `propose` |
-| `approved` | Requirements | The product owner accepted it | The product owner |
+| `approved` | Requirements and bugs | The product owner accepted it | The product owner |
 | `manual` | Tasks | Done by a person, not by code | `apply` |
 
 Tags are one field, separated by `; `. Setting it replaces every tag, so read the
@@ -80,6 +84,20 @@ current value and add to it.
 | Content | Field |
 |---|---|
 | Estimate in hours | `Microsoft.VSTS.Scheduling.RemainingWork` |
+
+**Bug**
+
+| Content | Field |
+|---|---|
+| Steps to reproduce, expected, actual, evidence | `Microsoft.VSTS.TCM.ReproSteps`, in Markdown |
+| Environment, version, browser or device | `Microsoft.VSTS.TCM.SystemInfo` |
+| Impact: `1 - Critical` to `4 - Low` | `Microsoft.VSTS.Common.Severity` |
+| Rank, set at triage | `Microsoft.VSTS.Common.Priority` |
+| Build or commit it was found in | `Microsoft.VSTS.Build.FoundIn`, when known |
+
+A Bug has no acceptance criteria field: its test case states the expected behaviour.
+In Agile and CMMI it has a `Resolved` state between `Active` and `Closed`, which a merged
+fix moves it to; `archive` closes it.
 
 ## Tools
 
@@ -113,8 +131,9 @@ their change.
 | Verified by a test | Tested By | `Microsoft.VSTS.Common.TestedBy-Forward` |
 
 The link is added on the item it describes: a requirement gets its `Parent`, the
-item that waits gets its `Predecessor`, the requirement gets `Tested By` its test
-case. Read the item's relations first and skip a link it already has.
+item that waits gets its `Predecessor`, the requirement or bug gets `Tested By` its test
+case, and a bug gets `Related` to the requirement that introduced the behaviour. Read the
+item's relations first and skip a link it already has.
 
 A work item holds at most 1000 links and 100 tags; long text fields hold up to
 one million characters.
