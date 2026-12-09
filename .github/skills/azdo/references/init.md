@@ -136,7 +136,7 @@ Neither server reads branch protection. Check what you can: read
 `.github/workflows/work-item-check.yml` on the default branch with
 `get_file_contents`. Then ask the user whether **Settings > Rules** has the rules
 the `azdo` skill's README describes: a pull request for every change to the default
-branch, a review, and the work item check and tests passing.
+branch, a review, and the work item check, tests and E2E tests passing.
 
 The Azure Boards app links a pull request to a work item only when `AB#<id>` is in
 its description, and nothing refuses a pull request without it unless the check is

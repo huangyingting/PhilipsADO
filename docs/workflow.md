@@ -395,7 +395,7 @@ Fixes AB#1136, Fixes AB#1137, Fixes AB#1139
 
 The manual tasks 1135 and 1138 are left out of `Fixes`, because merging code doesn't do them.
 
-**5. Review and merge.** GitHub runs the *Work item reference* and *Tests* checks. A reviewer
+**5. Review and merge.** GitHub runs the *Work item reference*, *Tests* and *E2E* checks. A reviewer
 approves, and the pull request is merged. Azure Boards closes tasks 1136, 1137 and 1139, and
 CI reports the tagged test results to test plan 1091.
 
@@ -569,7 +569,7 @@ Fixes AB#1136, Fixes AB#1137, Fixes AB#1139
 |---|---|
 | Every change arrives through a pull request | Everyone, no exceptions |
 | The *Work item reference* check passes: the description contains `AB#<id>` | Everyone |
-| The *Tests* check passes | Everyone |
+| The *Tests* and *E2E* checks pass | Everyone |
 | `main` can't be force-pushed or deleted | Everyone |
 | One approving review | Everyone except repository administrators, who may merge their own pull request |
 

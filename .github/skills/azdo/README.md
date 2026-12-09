@@ -89,7 +89,7 @@ results* publishes both to the test plan from `main`.
 **Branch protection.** Two rulesets on the default branch:
 
 - *Pull requests and checks*, for everyone with no exceptions: changes arrive through a pull
-  request, the `Work item reference` and `Tests` checks pass, and the branch can't be
+  request, the `Work item reference`, `Tests` and `E2E` checks pass, and the branch can't be
   force-pushed or deleted.
 - *Review*, one approval. Repository admins may bypass it when merging a pull request, so a
   sole maintainer can still merge their own work; everyone else needs a reviewer.
