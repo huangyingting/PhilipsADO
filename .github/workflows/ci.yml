@@ -36,7 +36,7 @@ jobs:
           node-version: 22
 
       - name: Workflow script tests
-        run: node --test .github/skills/azdo/scripts/
+        run: node --test ".github/skills/azdo/scripts/*.test.mjs"
 
       - name: API tests
         id: api

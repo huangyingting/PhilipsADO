@@ -48,7 +48,7 @@ To add a step, create `../azdo-<step>/SKILL.md` that links to
 `../azdo/references/rules.md` and a new procedure in `references/`, then add it to
 the tables in `references/rules.md` and `references/wizard.md`.
 
-Test the scripts with `node --test .github/skills/azdo/scripts/`; CI runs the same tests.
+Test the scripts with `node --test ".github/skills/azdo/scripts/*.test.mjs"`; CI runs the same tests.
 
 The `azdospec.*` git config keys and the `azdospec` work item tag keep their names,
 so existing clones and work items keep working.
