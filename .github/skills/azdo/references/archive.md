@@ -13,6 +13,14 @@ and CMMI. If something is open, list it and
 stop — archiving a change that is not delivered writes behaviour into the spec
 that does not exist in the product.
 
+A `manual` task is closed by the person who did the work. If one is open, name it
+and what it needs, and stop. Never close it yourself, even when the user says it's
+done: ask them to close it, so the record shows who confirmed it.
+
+When CI reports results to the test plan, read the latest outcome of each of the
+requirement's test cases. A failed case stops the archive. A case with no result
+is listed for the user to confirm it was tested by hand.
+
 ```bash
 az boards query --wiql "SELECT [System.Id], [System.State] FROM WorkItemLinks
   WHERE [Source].[System.Id] = <id>
@@ -87,21 +95,31 @@ version X". The page's revision history already records how it got here.
 
 **`none`** — Nothing to merge. The Done requirements are the record.
 
+### Design page
+
+With `azdospec.design-page` set, fold the requirement's **Decisions** into that wiki
+page, in the section each belongs to, and drop the "proposed" wording: once
+archived they are what was built. Leave out decisions about how the work was done
+rather than how the product behaves. Read and update the page with its eTag, as
+for the `wiki` store, so an edit made in between isn't overwritten.
+
 ## 3. Close the change
 
-Move the requirements and the Feature to the first state of the process's
-Completed category — `Done` in Scrum and Basic, `Closed` in Agile and CMMI — with
+Move the requirements to the first state of the process's Completed category —
+`Done` in Scrum and Basic, `Closed` in Agile and CMMI — with
 `az boards work-item update --id <id> --state <state>`. Leave `REMOVED`
 requirements in that state as well — they were delivered; what they described
-is what no longer exists.
+is what no longer exists. Close the Feature only when every requirement under it
+is closed.
 
 Use `Removed`, not that state, only for work that was abandoned without being built.
 
 ## 4. Report
 
-Post a closing comment on the Feature, with `--discussion`, stating what changed
-in the spec — which requirements were added, which behaviour was replaced, which
-was retired — and link the spec store page, suite or Epic.
+Post a closing comment on the requirement, and on the Feature when it closes, with
+`--discussion`, stating what changed in the spec — which requirements were added,
+which behaviour was replaced, which was retired — and link the spec store page,
+suite or Epic, and the design page when it changed.
 
 Then tell the user the same, with the URL, and finish with the last section of
 `wizard.md`.

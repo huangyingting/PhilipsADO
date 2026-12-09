@@ -51,18 +51,36 @@ Then pick the shape:
 Do not create a Feature to hold a single requirement. An extra level nobody
 needed still has to be read, closed and reported on forever.
 
+Each requirement goes in the Area Path of the capability it changes, a child of
+`azdospec.area-root`, never the root itself: the spec store is kept per capability,
+so an item at the root has nowhere to be archived to.
+
+Then the dependencies. For every requirement, decide which others must be done
+first because it needs their behaviour, code or data, and link those with
+`Predecessor`. Write "none" when there are none, so a reviewer can see the
+question was asked. A missing link is how a requirement gets built before the
+thing it stands on.
+
 Write the tasks as a checklist in each requirement's description, not as work
 items. Tasks are created by `apply`, once the item is committed to a sprint —
-creating them now fills the sprint backlog with work nobody has planned.
+creating them now fills the sprint backlog with work nobody has planned. Mark the
+entries no code change can complete — registering an application, creating cloud
+resources, a licence, a sign-off — with `(manual)`; `rules.md` says how they are
+handled. When such work is large or owned by another team, make it a requirement
+of its own instead.
+
+When a question is open and the user asks you to choose, record your choice under
+**Decisions** on the requirement, marked as proposed, so the product owner sees
+what they approve.
 
 ## 4. Draft
 
 Follow `work-items.md` for types, fields and content per level.
 
 Present the whole tree as a single draft: the Feature, every requirement with its
-delta tag and Gherkin acceptance criteria, the task checklist, and the
-destination — project, area path, iteration or backlog, parent. State anything
-you assumed rather than confirmed.
+delta tag and Gherkin acceptance criteria, its dependencies, the task checklist
+with manual entries marked, and the destination — project, area path, iteration or
+backlog, parent. State anything you assumed rather than confirmed.
 
 Then ask for approval, and offer to adjust.
 
@@ -85,13 +103,15 @@ waits. `work-items.md` has the commands.
 
 When the spec store is `testplans`, create one `Test Case` work item per
 scenario in the `Design` state, in the requirement's Area Path, then add them to
-the suite for that Area Path and link each requirement `Tested By` its cases:
+the suite for that Area Path and link each requirement `Tested By` its cases. With
+the MCP tools, the test case tool links the requirement and the suite tool adds the
+cases. With the CLI, write the body to `cases.json`, as
+`[{"workItem": {"id": <case-id>}}]`, then:
 
 ```bash
-printf '[{"workItem": {"id": %s}}]' <case-id> > cases.json
 az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method post \
-  --url "$ORG/$PROJECT/_apis/testplan/Plans/<test-plan-id>/Suites/<suite-id>/TestCase?api-version=7.1" \
-  --body @cases.json
+  --url "$ORG/$PROJECT/_apis/testplan/Plans/<test-plan-id>/Suites/<suite-id>/TestCase" \
+  --uri-parameters api-version=7.1 --body @cases.json
 ```
 
 A capability with no suite yet gets one, a `staticTestSuite` named for the Area
@@ -101,8 +121,8 @@ They stay in `Design` until archive accepts them.
 ## 6. Report
 
 Give every item its ID and URL, the shape of the tree, and what to do next: the
-change is in `New` and needs a product owner to approve it and put it in a
-sprint before `/azdo-apply` will touch it. Finish with the last section of
+change is a draft until a product owner adds the `approved` tag and puts it in a
+sprint; `/azdo-apply` won't touch it before then. Finish with the last section of
 `wizard.md`.
 
 ---

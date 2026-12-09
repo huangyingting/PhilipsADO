@@ -28,6 +28,43 @@ report it appears on.
 
 Every item you create carries the tag `azdospec`.
 
+## Approval and readiness
+
+A requirement is **approved** when it carries the tag `approved`, and **scheduled**
+when its iteration is below the project root. `/azdo-apply` needs both. Only a
+person who decides for the backlog adds `approved`, on the board or by picking the
+wizard's approve step; Copilot never adds it on its own judgement.
+
+The state says only whether work has started. `apply` moves the requirement to the
+process's first in-progress state (`Active` in Agile and CMMI, `Committed` in
+Scrum, `Doing` in Basic) when it begins. Agile has no approval state, which is why
+the tag exists: `Active` alone means someone is working on it, not that it was
+accepted. In Scrum, `Approved` and `Committed` also count as approved, for teams
+that already use them.
+
+## Manual tasks
+
+Some work can't be done by changing code: registering an application, creating
+cloud resources, buying a licence, getting a sign-off. Such a task carries the tag
+`manual` as well as `azdospec`. The person who does it closes it in Azure Boards.
+Copilot never closes a manual task, never starts it, and never lists it after
+`Fixes` in a pull request.
+
+When that work is large or belongs to another team, propose it as a requirement of
+its own instead, so the code change isn't held open waiting for it.
+
+## Where the truth lives
+
+| Source | Holds | Written by |
+|---|---|---|
+| Design page, `azdospec.design-page` | Architecture and decisions that apply across requirements | `archive`, from the decisions of archived requirements |
+| Spec store | Current behaviour, as scenarios | `archive` |
+| Requirement work items | Proposed changes, their open questions and decisions | `propose`; read-only once archived |
+
+A decision written on a requirement is a proposal until the requirement is
+archived; `archive` then copies it to the design page. When the design page and a
+requirement disagree, say so and ask; never pick one silently.
+
 ## Commands
 
 Each step has its own slash command. The command's skill loads this file for the
@@ -57,7 +94,10 @@ from an earlier version runs `/azdo-init` once, and init migrates it.
 
 ## Reaching Azure DevOps
 
-Everything goes through the Azure CLI. Before the first call of a session:
+Prefer the Azure DevOps MCP tools when the session has them. They take structured
+arguments, so nothing is lost to shell quoting. The Azure CLI is the fallback, and
+the reference commands in these files are written for it, in bash. Before the
+first CLI call of a session:
 
 ```bash
 az account show --query user.name -o tsv
@@ -65,9 +105,11 @@ az extension show --name azure-devops --query version -o tsv
 ```
 
 If either fails, stop and give the user the fix — `az login`, or
-`az extension add --name azure-devops` — rather than working around it. There is
+`az extension add --name azure-devops` — rather than working around it. Azure
+DevOps lives in the global Azure cloud: when `az cloud show --query name` is not
+`AzureCloud`, say so rather than signing in somewhere else. There is
 no token to ask for: `az login` is the identity, and these commands never request,
-echoes or stores a credential. A repository in an organization that sign-in
+echo or store a credential. A repository in an organization that sign-in
 cannot reach is the one exception, and `init.md` covers it: the user signs in
 there with `az devops login`, themselves.
 
@@ -75,9 +117,28 @@ On every read, ask for the fields you need with `--query` and `-o tsv`: a whole
 work item is sixty fields, and you usually want two. `work-items.md` has the
 commands.
 
-When Azure DevOps MCP tools are available in the session, they may be used for
-the same work item, wiki and test plan operations instead of the CLI. The
-procedures, approvals and rules here apply unchanged whichever is used.
+### Running commands on Windows
+
+On Windows `az` is a batch file, so its arguments pass through `cmd.exe`, which
+treats `&`, `|`, `(`, `)`, `<`, `>` and `^` as its own. A URL containing
+`&api-version` or a `--query` containing a filter breaks in ways that look like
+unrelated errors. From PowerShell:
+
+- Pass query-string parameters with `--uri-parameters`, for example
+  `--uri-parameters api-version=7.1 '$expand=relations'`, not in the URL.
+- Keep `--query` to plain field paths; filter the JSON with `ConvertFrom-Json`.
+- Put request bodies in a file and pass `--body @file.json`. Write the file with
+  `Set-Content`; `printf` doesn't exist in PowerShell.
+- For anything that loops, counts or joins results, use `scripts/status.mjs` or
+  write a short script instead of chaining shell commands.
+
+### Helper script
+
+`scripts/status.mjs`, in the `azdo` skill folder, reads the configuration, every
+requirement, its tasks and the GitHub pull requests in a few calls, and prints each
+requirement's stage as JSON. The wizard uses it. Run it from the repository root
+with `node .github/skills/azdo/scripts/status.mjs`. It signs in with
+`az account get-access-token` and never stores a token.
 
 ### Configuration
 
@@ -96,6 +157,7 @@ git config --local --get-regexp '^azdospec\.'
 | `azdospec.spec-store` | `testplans`, `wiki`, `epic` or `none` |
 | `azdospec.test-plan-id` | The spec test plan, with `testplans` only |
 | `azdospec.repo-host` | `azure-repos`, `github` or `external` — see below |
+| `azdospec.design-page` | Optional. Wiki path of the design document, such as `/TaskFlow Design Document` |
 
 `$ORG` is `https://dev.azure.com/<organization>` and `$PROJECT` the project, from
 these keys.
@@ -188,7 +250,7 @@ the repository keeps points at the backlog:
 
 ## Hard rules
 
-1. Never create, update or delete anything in Azure DevOps before the user has approved the draft shown to them. A blanket "don't ask me" does not waive this: condense the draft and ask for a one-word go-ahead.
+1. Never create, update or delete anything in Azure DevOps that the user hasn't approved. In `propose`, that is the draft shown to them. In `apply`, the product owner's approval of the requirement covers the tasks, links, state changes and progress comments that `apply.md` describes, and nothing beyond them. In `archive`, the merged pull request and finished tasks cover the spec and state changes `archive.md` describes. A blanket "don't ask me" does not waive this: condense the draft and ask for a one-word go-ahead.
 2. Never invent requirements or acceptance criteria. Ask for what is missing, grouped into one message.
 3. Never substitute a work item type, a destination or a field value silently. If the intended type does not exist in the project's process, say so and propose the mapping.
 4. Confirm organization and project before the first write of a session, and report every item you create with its ID and URL.

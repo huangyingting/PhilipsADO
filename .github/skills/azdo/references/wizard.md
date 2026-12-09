@@ -11,9 +11,10 @@ comes next. `/azdo` runs only this procedure.
 |---|---|---|---|
 | 1 | `/azdo-init` | Assistant, once per clone | The `azdospec.*` git config exists |
 | 2 | `/azdo-propose <idea>` | Assistant drafts, user approves the draft | The requirements exist in Azure Boards, in their first state |
-| — | Approve and schedule | Product owner, on the board | Each requirement is approved and in an iteration below the project root |
+| — | Approve and schedule | Product owner, on the board | Each requirement carries `approved` and is in an iteration below the project root |
 | 3 | `/azdo-apply [id]` | Assistant | The pull request is open and linked to the work items |
-| — | Review and merge | Reviewers | The pull request is merged into the default branch and every task is done |
+| — | Review and merge | Reviewers | The pull request is merged into the default branch and every code task is done |
+| — | Manual tasks | The people named on them | Every `manual` task is closed |
 | 4 | `/azdo-archive [id]` | Assistant | The spec store is updated and the requirement is closed |
 
 `/azdo` shows where things stand and offers the next step at any time.
@@ -24,25 +25,31 @@ form, mean the same as the `/azdo-…` commands.
 
 Read only. Nothing in this section writes to Azure DevOps or the repository.
 
-1. Read the configuration with `git config --local --get-regexp '^azdospec\.'`. If it
-   is empty, the only possible step is `/azdo-init`; skip to section 3.
-2. List the requirements: requirement-category items tagged `azdospec`, not
-   `Removed`, with their state and iteration path. Include their parent Feature.
-3. For each requirement past its first state, read its child tasks and their states.
-4. For each requirement with tasks, find its branch and pull request as `apply.md`
-   and `archive.md` describe.
+Run the helper script from the repository root:
 
-Put each requirement in exactly one stage:
+```bash
+node .github/skills/azdo/scripts/status.mjs [requirement ID]
+```
+
+It prints the configuration and, for every requirement, its stage, tasks and
+pull requests. Trust its stage unless the user tells you something it can't
+see. If it fails because configuration is missing, the only possible step is
+`/azdo-init`; skip to section 3. If Node isn't available, do the same reads by
+hand: requirement-category items tagged `azdospec` and not `Removed`, then their
+child tasks, then the pull requests whose branch carries `AB<id>-` or `EXT-<id>-`.
+
+Each requirement is in exactly one stage:
 
 | Stage | Condition | Next action |
 |---|---|---|
-| Draft | First state (`New`), or iteration is the project root | Product owner approves and schedules it |
-| Ready to build | Approved state and an iteration below the root, no child tasks | `/azdo-apply <id>` |
-| In progress | Has tasks, and the pull request is missing or open | Finish the work, review and merge |
+| Draft | Not approved, or its iteration is the project root | Product owner adds `approved` and schedules it |
+| Ready to build | Approved and scheduled, no child tasks | `/azdo-apply <id>` |
+| In progress | Has tasks; the pull request is missing or open, or a code task is open | Finish the work, review and merge |
+| Waiting on manual tasks | Pull request merged and every code task done; a `manual` task is open | The person responsible finishes and closes it |
 | Ready to archive | Every task in the Completed category and the pull request merged | `/azdo-archive <id>` |
 | Archived | The requirement is in the Completed category | Nothing |
 
-The approved states are those `apply.md` lists for the process. The Completed
+Approved and the in-progress states are defined in `rules.md`. The Completed
 category is `Done` in Scrum and Basic and `Closed` in Agile and CMMI.
 
 ## 2. Show the progress
@@ -51,10 +58,12 @@ A short table — ID, title, stage, next action — with the archived requiremen
 counted rather than listed. Then one recommended next step, chosen in this order:
 
 1. A requirement ready to archive: it closes finished work.
-2. A requirement ready to build, preferring one whose `Predecessor` items are finished.
+2. A requirement ready to build whose `Predecessor` items are archived. One whose
+   predecessors are unfinished is ready but not recommended; say what it waits for.
 3. An open pull request waiting for review.
-4. Drafts waiting for the product owner.
-5. With no requirements at all, `/azdo-propose`.
+4. Manual tasks waiting on a person, named with who must act.
+5. Drafts waiting for the product owner.
+6. With no requirements at all, `/azdo-propose`.
 
 Say in a sentence why that step comes next.
 
@@ -67,12 +76,13 @@ End every command, and `/azdo`, this way.
   command first, then real alternatives, then **Stop here**. Without such a tool, list
   the commands as text and stop.
 - When the user picks a command, carry it out now in the same conversation: read
-  that command's skill file (`.agents/skills/azdo-<step>/SKILL.md`) and follow it. Don't ask
-  them to type it.
+  that command's skill file (`azdo-<step>/SKILL.md`, beside the `azdo` skill folder)
+  and follow it. Don't ask them to type it.
 - Approving and scheduling a requirement is the product owner's decision. Offer
   **Approve and schedule <id> in <iteration>** only to a user who says they decide
   for the backlog. Picking it is approval for that exact change: confirm the
-  organization and project, make the change, and report it.
+  organization and project, add the tag `approved`, set the iteration, and report
+  it. It doesn't change the state; `apply` does that when work starts.
 - If the user dismisses the question or doesn't answer, stop. Say which command
   continues later. Silence is never approval.
 - The wizard only moves between steps. It never skips a step's own gate: the draft

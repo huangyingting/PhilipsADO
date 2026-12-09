@@ -76,8 +76,17 @@ invisible to every board, query and report that looks for them.
 | Body | `System.Description` (HTML) |
 | Capability | `System.AreaPath` |
 | Sprint | `System.IterationPath` |
-| Tags | `System.Tags` — always includes `azdospec` |
+| Tags | `System.Tags` — always includes `azdospec`; see below for the others |
 | Owner | `System.AssignedTo` |
+
+The tags this workflow reads:
+
+| Tag | On | Means | Added by |
+|---|---|---|---|
+| `azdospec` | Every item it creates | Belongs to this workflow | `propose`, `apply` |
+| `ADDED`, `MODIFIED`, `REMOVED` | Requirements | The delta, see below | `propose` |
+| `approved` | Requirements | The product owner accepted it | The product owner |
+| `manual` | Tasks | Done by a person, not by code | `apply` |
 
 **Requirement-category item**
 
@@ -94,6 +103,9 @@ invisible to every board, query and report that looks for them.
 | Estimate in hours | `Microsoft.VSTS.Scheduling.RemainingWork` |
 
 ### Writing them
+
+With the MCP tools, pass the fields as structured values; HTML and Markdown keep
+their line breaks and need no escaping. With the CLI:
 
 ```bash
 az boards work-item create --type "<type>" --title "<title>" \

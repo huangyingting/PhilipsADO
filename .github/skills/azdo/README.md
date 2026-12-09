@@ -1,0 +1,90 @@
+# AzDoSpec skills for this repository
+
+Spec-driven development with the backlog, wiki and test plans in Azure DevOps and the
+code in GitHub. These skills are maintained here; they started from
+[AzDOSpec 0.4.0](https://github.com/Gn0m0-dei/azdospec) (MIT, see `LICENSE`) but no
+longer track it, so don't run `gh skill install` or `gh skill update` for them.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/azdo` | Shows where every requirement stands and offers the next step |
+| `/azdo-init` | Connects this clone to the Azure DevOps project (once per clone) |
+| `/azdo-propose <idea>` | Drafts requirements and test cases, creates them after approval |
+| `/azdo-apply [id]` | Builds an approved, scheduled requirement and opens a pull request |
+| `/azdo-archive [id]` | Merges a finished requirement into the spec and closes it |
+
+## How work moves
+
+1. `/azdo-propose` creates the requirements as drafts, each in its capability's area path,
+   with test cases and links to the requirements it depends on.
+2. The product owner approves a requirement by adding the tag `approved` and putting it in
+   an iteration. In the Agile process `Active` only means work has started.
+3. `/azdo-apply` creates the tasks, marks the ones only a person can do with `manual`, and
+   opens a pull request. Tests that check a test case carry `[TC<id>]` in their name.
+4. The pull request needs `AB#<id>` in its description, passing tests and a review. Merging
+   closes the code tasks; CI then reports the test results against the test plan.
+5. Whoever does a `manual` task closes it. `/azdo-archive` then updates the test plan and the
+   design page and closes the requirement.
+
+## Where to change what
+
+This folder holds `/azdo` and everything the commands share. The other command
+skills (`../azdo-*/SKILL.md`) are a few lines each that load `references/rules.md`
+and one procedure. Change behaviour in the shared files, not in the commands, so
+every step stays consistent.
+
+| To change | Edit |
+|---|---|
+| Rules every step follows: approval, manual tasks, where decisions live, commands | `references/rules.md` |
+| How a step works | `references/init.md`, `propose.md`, `apply.md` or `archive.md` |
+| Work item types, fields, links and tags | `references/work-items.md` |
+| How progress is worked out and the next step offered | `references/wizard.md`, `scripts/status.mjs` |
+| How test results reach the test plan | `scripts/publish-test-results.mjs`, `../../workflows/ci.yml` |
+| A command's name, hint text or menu description | That command's `SKILL.md` frontmatter |
+
+To add a step, create `../azdo-<step>/SKILL.md` that links to
+`../azdo/references/rules.md` and a new procedure in `references/`, then add it to
+the tables in `references/rules.md` and `references/wizard.md`.
+
+Test the scripts with `node --test .github/skills/azdo/scripts/`; CI runs the same tests.
+
+The `azdospec.*` git config keys and the `azdospec` work item tag keep their names,
+so existing clones and work items keep working.
+
+Skill names must be lowercase letters, numbers and hyphens, and match the folder
+name. After editing, start a new Copilot session (or reload VS Code) to pick up the
+changes, and try the command on a real requirement before sharing it.
+
+## Repository setup the workflow expects
+
+**Checks.** `.github/workflows/work-item-check.yml` fails a pull request whose description
+has no `AB#<id>`; the label `no-work-item` exempts one, such as a dependency update.
+`.github/workflows/ci.yml` runs these scripts' tests and the API tests.
+
+**Branch protection.** Two rulesets on the default branch:
+
+- *Pull requests and checks*, for everyone with no exceptions: changes arrive through a pull
+  request, the `Work item reference` and `Tests` checks pass, and the branch can't be
+  force-pushed or deleted.
+- *Review*, one approval. Repository admins may bypass it when merging a pull request, so a
+  sole maintainer can still merge their own work; everyone else needs a reviewer.
+
+Branch protection on a private repository needs GitHub Pro, Team or Enterprise.
+
+**Test results.** After each push to `main`, CI reports the results of tests tagged
+`[TC<id>]` to the test plan, as an automated test run. It needs these repository secrets:
+
+| Secret | Value |
+|---|---|
+| `AZDO_ORGANIZATION`, `AZDO_PROJECT` | The Azure DevOps organization and project |
+| `AZDO_TEST_PLAN_ID` | The spec test plan, `azdospec.test-plan-id` |
+| `AZDO_TOKEN` | A personal access token with **Test Management (Read & write)** |
+
+Instead of `AZDO_TOKEN`, set the variables `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` for an
+Entra ID application with a federated credential for this repository that has been added to
+the Azure DevOps organization. Without either, CI skips the report and says so.
+
+To report a local run: `npm run test:ci` in `api`, then
+`node .github/skills/azdo/scripts/publish-test-results.mjs --junit api/test-results.xml`.

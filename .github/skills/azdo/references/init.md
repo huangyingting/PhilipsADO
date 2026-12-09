@@ -128,19 +128,21 @@ Look for the spec test plan first — another clone may already have created it:
 
 ```bash
 az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-  --url "$ORG/$PROJECT/_apis/testplan/plans?api-version=7.1" \
-  --query "value[?name=='<repository> — specification'].id" -o tsv
+  --url "$ORG/$PROJECT/_apis/testplan/plans" --uri-parameters api-version=7.1 -o json
 ```
 
-If it exists, propose `testplans` with that plan. If not, try to create it, with
-`az rest` as `work-items.md` sets it up:
+Look for a plan named `<repository> — specification`. If it exists, propose
+`testplans` with that plan. If not, try to create it: with the MCP tools, use the
+test plan tool; with the CLI, write `{"name": "<repository> — specification"}` to
+`plan.json`, then:
 
 ```bash
-printf '{"name": "%s"}' "<repository> — specification" > plan.json
 az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --method post \
-  --url "$ORG/$PROJECT/_apis/testplan/plans?api-version=7.1" --body @plan.json \
-  --query '{id: id, root: rootSuite.id}' -o tsv
+  --url "$ORG/$PROJECT/_apis/testplan/plans" --uri-parameters api-version=7.1 \
+  --body @plan.json -o json
 ```
+
+Keep its `id` and its `rootSuite.id`.
 
 A `403` means Test Plans is not licensed for the signed-in user, which is common
 and not a problem. Any other error is a real one: report it.
@@ -157,6 +159,14 @@ The trade-offs belong in the conversation, not in a lecture: `testplans` makes
 the spec executable, `wiki` reads best, `epic` works anywhere at the cost of a
 backlog item that never closes, `none` keeps no merged spec at all.
 
+## 4a. Find the design page
+
+Ask whether the project's wiki has a design document, and list the wiki pages to
+choose from. When there is one, record its path as `azdospec.design-page`;
+`archive` keeps it up to date with the decisions of finished requirements, so it
+stays the one place that describes the design. When there is none, leave the key
+unset and say that decisions will then live only on the work items.
+
 ## 5. Configure the branch policy
 
 ### GitHub repository
@@ -165,15 +175,22 @@ Azure Repos policies do not apply to GitHub. Read what already protects the
 default branch:
 
 ```bash
-gh repo view $GH_REPO --json defaultBranchRef --jq .defaultBranchRef.name
-gh api repos/$GH_REPO/rules/branches/<default-branch>
+gh repo view $GH_REPO --json defaultBranchRef,visibility
+gh api repos/$GH_REPO/branches/<default-branch>/protection
 ```
 
-Report whether pull requests are required. The Azure Boards app links a pull
-request to a work item only when `AB#<id>` is in its description; nothing in
-GitHub refuses one without it unless the team adds a required check. Offer that
-as a separate change for the user to approve — a repository rule or workflow is
-a change to their repository, not part of initialisation. Do not create it here.
+A `404` means the branch is unprotected. A `403` that asks to upgrade means the
+repository is private on a GitHub Free account, where branch protection isn't
+available.
+
+Report what is protected. The Azure Boards app links a pull request to a work item
+only when `AB#<id>` is in its description, and nothing in GitHub refuses a pull
+request without it unless the repository runs a check. The `azdo` skill's README
+describes the check and the branch protection this workflow expects: a pull request
+for every change to the default branch, a review, and the work item check and tests
+passing. Offer to set them up as a separate change for the user to approve; a
+workflow file or branch rule changes their repository, so it is not part of
+initialisation.
 
 ### Same organization
 
@@ -235,6 +252,7 @@ git config --local azdospec.project Payments
 git config --local azdospec.area-root 'Payments\API'
 git config --local azdospec.spec-store wiki
 git config --local azdospec.repo-host github
+git config --local azdospec.design-page '/Payments Design'
 ```
 
 Add `azdospec.test-plan-id` when the store is `testplans`. When reconfiguring
