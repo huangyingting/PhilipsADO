@@ -18,7 +18,7 @@ Azure Boards rather than the filesystem.
 | Capability | Area Path |
 | Change | Feature — a single backlog item when there is one requirement, an Epic when it spans Features |
 | Requirement | Backlog item of the project's Requirements category, acceptance criteria in Gherkin, tagged `ADDED`, `MODIFIED` or `REMOVED` |
-| Task | Task, child of its requirement, created at apply time only |
+| Task | Task, child of its requirement: for `manual` work, or when the work is split between people or planned in hours |
 | Defect | Bug, in the capability's Area Path, `Tested By` the test case that proves it fixed |
 | Dependency | `Predecessor / Successor` between items, `Related` across capabilities |
 | Living spec | Spec store: `testplans`, `wiki`, `epic` or `none` |
@@ -29,20 +29,104 @@ report it appears on.
 
 Every item you create carries the tag `azdospec`.
 
+## Roles
+
+| Role | Decides or does |
+|---|---|
+| **Product owner**, or a delegate the team names | What gets built: approves a requirement's scope for development, triages bugs, accepts changes to scope while work is in progress |
+| **Reporter** | Confirms a draft so it can be filed. Filing is not approval to build |
+| **Developer** | Claims a ready item, builds it with Copilot, opens and follows up the pull request, archives it |
+| **Reviewer** | Reviews the pull request in GitHub. A review request is not an approval |
+| **Verifier** or **owner of a manual task** | Does a check or a piece of work outside the code, and records the result |
+
+Roles are team decisions: write access alone doesn't make someone the product owner.
+Copilot acts as the signed-in person and never grants itself authority.
+
 ## Approval and readiness
 
-A requirement or a bug is **approved** when it carries the tag `approved`, and
-**scheduled** when its iteration is below the project root. `/azdo-apply` needs both. Only a
-person who decides for the backlog adds `approved`, on the board or by picking the
-wizard's approve step; Copilot never adds it on its own judgement. For a bug, that
-person's triage is the approval: they also set its priority.
+A requirement or a bug is **ready** when the product owner has approved its scope for
+development. The team records that in one way, set by `/azdo-init` as
+`azdospec.readiness`:
 
-The state says only whether work has started. `apply` moves the requirement to the
-process's first in-progress state (`Active` in Agile and CMMI, `Committed` in
-Scrum, `Doing` in Basic) when it begins. Agile has no approval state, which is why
-the tag exists: `Active` alone means someone is working on it, not that it was
-accepted. In Scrum, `Approved` and `Committed` also count as approved, for teams
-that already use them.
+| Mode | Ready means | Set by |
+|---|---|---|
+| `tag` (default, and what an unset key means) | The item carries the tag `approved` | The product owner adds the tag |
+| `column` | The item is in the **Ready** column of `azdospec.team`'s board, while it is still in the process's first state (`New`, or `To Do` in Basic) | The product owner moves the card |
+
+Use only the configured mode; never treat "column or tag" as approval. When the signal
+is missing or can't be read unambiguously — the item isn't on that team's board, or the
+column was renamed — stop and ask the product owner rather than guessing. Copilot never
+adds the tag or moves a card to Ready on its own judgement. For a bug, triage is the
+approval: the product owner also sets its priority.
+
+A sprint is optional. An iteration is how a team plans, not a gate, so `apply` doesn't
+require one.
+
+Approval covers the scope as it stood when it was given. The work item's history shows
+who moved the card or added the tag, and when. Once an item is `Active` its column no
+longer says it was approved: read the history. A change to behaviour or acceptance
+criteria after approval needs the product owner's decision again, recorded on the item;
+an @mention is not a decision. A typo or a clarification doesn't.
+
+The state says whether work has started. `apply` moves the item to the process's first
+in-progress state (`Active` in Agile and CMMI, `Committed` in Scrum, `Doing` in Basic)
+when it claims it. `Active` alone means someone is working on it, not that it was
+approved. In Scrum, `Approved` and `Committed` also count as ready in `tag` mode, for
+teams that already use them.
+
+## Ownership
+
+`Assigned To` is the person accountable for an item right now. It is never the reporter
+by default, a reviewer or an automation account.
+
+| Stage | Assigned to |
+|---|---|
+| Draft, or a new bug | The product owner, or nobody: an unassigned item is in the triage queue |
+| Ready | Nobody, so any developer may claim it, or a developer named at planning |
+| In progress | The developer who claimed it |
+| Resolved, waiting for verification | Still the developer, unless the item names a verifier and they agreed to take it |
+| Manual task | The person who will do it |
+
+**Claim once.** `apply` reads the item's state, readiness, assignee and revision, then
+claims it in one conditional update: assignee and in-progress state together, guarded by
+that revision (`work-items.md`). If the update fails because the item changed, read it
+again; when someone else claimed it, stop. Only after the claim succeeds does work start:
+branch, tasks, code.
+
+**Never take over.** When the item is assigned to someone else, stop and say who. A handoff
+needs the current owner, or the team lead, to agree, the new owner to accept, and a comment
+on the item saying why. A developer who owns a child task works on that task, not as owner
+of its parent.
+
+**Hand work to a person.** When someone else must act, assign them the task and say what
+they need to do. An @mention is a courtesy, not a guarantee they read it.
+
+Match people by their Azure DevOps identity in the backlog's organization. A GitHub login
+is a different identity, and a display name alone is not enough to tell people apart.
+
+## Writes that others may race
+
+Work items, test cases and wiki pages are edited by people as well as by Copilot, and
+several of them change in one step. There is no transaction across them.
+
+- **Guard every update of an item you read earlier** with its revision, as `work-items.md`
+  shows. When it fails, read again and redo the decision; never retry blindly.
+- **Always pass the ETag you read** when updating a wiki page. The wiki tool fetches the
+  latest one by itself when none is given, which overwrites whatever changed in between.
+  When the page refuses the update, read it again and merge the change into the new text.
+- **Finish by re-reading.** After a step that writes several things, read back what it
+  wrote. When a call fails or times out halfway, read what exists before doing anything
+  else, and resume from there: never create a second copy of something that already
+  exists.
+
+## Privacy
+
+The backlog may be private while the repository is public. Nothing from a work item —
+names, customer details, screenshots, test accounts, tokens — goes into a branch, commit,
+pull request, test or log unless it can be public. Delegating an item to the Copilot
+cloud agent copies its text fields and its last 50 comments into the pull request; offer
+it only when the user confirms all of that can be seen by everyone who can read the
+repository, and someone is named to review the result.
 
 ## Manual tasks
 
@@ -76,7 +160,7 @@ rules and then follows its procedure, in this folder:
 |---|---|---|
 | `/azdo` | `azdo` | `wizard.md` — where things stand and what to do next |
 | `/azdo-init` | `azdo-init` | `init.md` |
-| `/azdo-propose <idea>` | `azdo-propose` | `propose.md` |
+| `/azdo-propose <idea>`, `/azdo-propose <id> [change]` | `azdo-propose` | `propose.md` — draft a new change, refine an item already on the board, or revise one in progress |
 | `/azdo-bug <what went wrong>` | `azdo-bug` | `bug.md` |
 | `/azdo-apply [id]` | `azdo-apply` | `apply.md` |
 | `/azdo-archive [id]` | `azdo-archive` | `archive.md` |
@@ -132,6 +216,7 @@ you need links.
 | Create an Area Path | A project administrator: Project settings > Boards > Project configuration > Areas |
 | Connect a GitHub repository to Azure Boards, or check that it is | A project administrator: Project settings > GitHub connections |
 | Show bugs on the backlog with requirements | A project administrator: Project settings > Boards > Team configuration > Working with bugs |
+| Add a Ready column to a team's board | A team administrator: the board's settings > Columns, a column after New mapped to `New` for both stories and bugs |
 | Set Azure Repos branch policies | A project administrator: Project settings > Repositories > Policies |
 | Protect a GitHub branch | A repository administrator: Settings > Rules |
 
@@ -157,6 +242,8 @@ git config --local --get-regexp '^azdospec\.'
 | `azdospec.test-plan-id` | The spec test plan, with `testplans` only |
 | `azdospec.repo-host` | `azure-repos`, `github` or `external` — see below |
 | `azdospec.design-page` | Optional. Wiki path of the design document, such as `/TaskFlow Design Document` |
+| `azdospec.team` | The team whose board and settings the workflow reads, such as `PhilipsADO Team` |
+| `azdospec.readiness` | `tag` or `column`, as "Approval and readiness" describes. Unset means `tag` |
 
 A clone configured before `azdospec.repo-host` existed has no value for it. Derive
 it from the remote as below, and offer to record it with `/azdo-init`.
@@ -238,9 +325,9 @@ the repository keeps points at the backlog:
 
 ## Hard rules
 
-1. Never create, update or delete anything in Azure DevOps that the user hasn't approved. In `propose` and `bug`, that is the draft shown to them. In `apply`, the product owner's approval of the requirement or bug covers the tasks, links, state changes and progress comments that `apply.md` describes, and nothing beyond them. In `archive`, the merged pull request and finished tasks cover the spec and state changes `archive.md` describes. A blanket "don't ask me" does not waive this: condense the draft and ask for a one-word go-ahead.
+1. Never create, update or delete anything in Azure DevOps that the user hasn't approved. In `propose` and `bug`, that is the draft shown to them. In `apply`, the product owner's approval of the requirement or bug covers the claim, tasks, links, state changes and comment that `apply.md` describes, and nothing beyond them. In `archive`, the merged pull request, the finished tasks and the evidence cover the spec and state changes `archive.md` describes. A blanket "don't ask me" does not waive this: condense the draft and ask for a one-word go-ahead.
 2. Never invent requirements or acceptance criteria. Ask for what is missing, grouped into one message.
 3. Never substitute a work item type, a destination or a field value silently. If the intended type does not exist in the project's process, say so and propose the mapping.
 4. Confirm organization and project before the first write of a session, and report every item you create with its ID and URL.
-5. Agent scratch — stream analysis, execution state, working notes — never reaches Azure DevOps. Only milestones do, as comments.
+5. Agent scratch — analysis, execution state, working notes — never reaches Azure DevOps. Only milestones do, as comments.
 6. Explain your decisions in your own words. Never quote this file, or cite its rules or numbers, to the user.

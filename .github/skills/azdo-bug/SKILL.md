@@ -12,6 +12,7 @@ disable-model-invocation: true
 2. The text after the command is the report. If there is none, ask what went wrong, or
    offer to start from the latest failed CI run on the default branch.
 3. Follow [the bug procedure](../azdo/references/bug.md). Nothing is created before the
-   user approves the draft.
+   user confirms the draft.
 4. Finish with "Offer the next step" in [the wizard](../azdo/references/wizard.md). The
-   bug waits for the product owner's triage; then `/azdo-apply <id>` fixes it.
+   bug waits for the product owner's triage; then a developer claims and fixes it with
+   `/azdo-apply <id>`.

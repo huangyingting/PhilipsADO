@@ -23,8 +23,10 @@ git config --local --get-regexp '^azdospec\.'
 
 If it prints anything, this clone is already set up. Show the configuration and
 ask whether to change it; stop unless the user says yes. The exceptions are a
-configuration without `azdospec.repo-host` or `azdospec.design-page`: work out the
-missing key as steps 2 and 4a describe, show it, and offer to add that key alone.
+configuration without `azdospec.repo-host`, `azdospec.design-page`, `azdospec.team` or
+`azdospec.readiness`: work out the missing keys as steps 2, 3a and 4a describe, show
+them, and offer to add those keys alone. Until `azdospec.readiness` is set, the workflow
+reads readiness as `tag`, exactly as before.
 
 If the repository carries an `.azdospec.json` from an earlier version, migrate it
 rather than asking everything again. Show what it holds and, once the user
@@ -80,8 +82,8 @@ Any other remote is `external`.
 
 ## 3. Choose the area root
 
-The Area Path under which this repository's capabilities live. Read the team's
-area paths with `work`, action `get_team_settings`, and propose the one matching
+The Area Path under which this repository's capabilities live. Read the area paths of
+the team (step 3a) with `work`, action `get_team_settings`, and propose the one matching
 the repository name; confirm with the user, and offer the project root when
 nothing matches.
 
@@ -96,6 +98,29 @@ The same settings say where bugs appear, as `bugsBehavior`. `/azdo-bug` files bu
 for the product owner to rank alongside requirements, which needs `AsRequirements`.
 When it is anything else, ask a project administrator to choose **Bugs are managed with
 requirements** under **Team configuration > Working with bugs**.
+
+## 3a. Choose the team and how approval is recorded
+
+List the project's teams with `core_list_project_teams` and confirm which one owns this
+repository's work; record it as `azdospec.team`. Its board is the one the product owner
+works on.
+
+Then choose how the product owner marks an item ready (`rules.md`), one mode for the whole
+team:
+
+| Mode | Needs | Choose it when |
+|---|---|---|
+| `tag` | Nothing | The default, and the safe choice until the board is checked |
+| `column` | A **Ready** column after New on the team's board, mapped to `New` for both stories and bugs, and bugs managed with requirements | The product owner prefers dragging cards, and the check below passes |
+
+Neither server reads board columns. For `column`, ask the user to confirm the column and
+its mappings, then check it for real: ask the product owner to move one story and one bug
+into Ready, read both with `wit_work_item`, and expect `System.BoardColumn` to be `Ready`
+and `System.State` to be `New` for each. When either fails, or bugs aren't managed with
+requirements, use `tag` and say what is missing.
+
+Switching modes later is a team decision. Items already approved one way stay approved:
+tell the product owner to mark them the new way before switching.
 
 ## 4. Detect the spec store
 
@@ -174,6 +199,8 @@ git config --local azdospec.area-root 'Payments\API'
 git config --local azdospec.spec-store wiki
 git config --local azdospec.repo-host github
 git config --local azdospec.design-page '/Payments Design'
+git config --local azdospec.team 'Payments Team'
+git config --local azdospec.readiness tag
 ```
 
 Add `azdospec.test-plan-id` when the store is `testplans`. When reconfiguring
@@ -186,9 +213,9 @@ the point of the tool.
 
 ## 7. Report
 
-Say what was configured, which spec store is in use, which repository host was
-chosen and on what evidence, whether the branch protection is in place or what is
-missing, and that `/azdo-propose` is the next step.
+Say what was configured, which spec store is in use, which team and approval mode,
+which repository host was chosen and on what evidence, whether the branch protection is
+in place or what is missing, and that `/azdo-propose` is the next step.
 
 Give the `git config` lines of step 6 for the team: pasting them into another
 clone sets it up with the same area root and spec store. Running `/azdo-init`

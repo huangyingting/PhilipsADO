@@ -10,30 +10,37 @@ This file is for whoever maintains the skills. For how to use the workflow, see 
 
 | Command | What it does |
 |---|---|
-| `/azdo` | Shows where every requirement stands and offers the next step |
-| `/azdo-init` | Connects this clone to the Azure DevOps project (once per clone) |
-| `/azdo-propose <idea>` | Drafts requirements and test cases, creates them after approval |
-| `/azdo-bug <what went wrong>` | Reports a bug with its repro steps and test case, after approval |
-| `/azdo-apply [id]` | Builds an approved, scheduled requirement or bug fix and opens a pull request |
-| `/azdo-archive [id]` | Merges a finished requirement or fixed bug into the spec and closes it |
+| `/azdo` | Shows what is waiting for you, where every requirement and bug stands, and the next step. Only reads |
+| `/azdo-init` | Connects this clone to the Azure DevOps project, team and approval mode (once per clone) |
+| `/azdo-propose <idea>` or `<id> [change]` | Drafts a change, refines a story or Feature already on the board, or revises one in progress; writes after confirmation |
+| `/azdo-bug <what went wrong>` | Reports a bug with its repro steps and test case, after confirmation |
+| `/azdo-apply [id]` | Claims a ready requirement or bug for you and builds it, up to a linked pull request |
+| `/azdo-archive [id]` | Checks a delivered item's evidence on the merged code, updates the spec and closes it |
 
 ## How work moves
 
 1. `/azdo-propose` creates the requirements as drafts, each in its capability's area path,
-   with test cases and links to the requirements it depends on.
-2. The product owner approves a requirement by adding the tag `approved` and putting it in
-   an iteration. In the Agile process `Active` only means work has started.
-3. `/azdo-apply` creates the tasks, marks the ones only a person can do with `manual`, and
-   opens a pull request. Tests that check a test case carry `[TC<id>]` in their name.
-4. The pull request needs `AB#<id>` in its description, passing tests and a review. Merging
-   closes the code tasks; CI then reports the test results against the test plan.
-5. Whoever does a `manual` task closes it. `/azdo-archive` then updates the test plan and the
-   design page and closes the requirement.
+   with acceptance criteria, a checklist and `Design` test cases. The reporter confirms the
+   draft; that files it, it doesn't approve it.
+2. The product owner approves a requirement for development. The team's mode,
+   `azdospec.readiness`, says how: the tag `approved` (`tag`, the default) or the Ready
+   column of the team's board (`column`). A sprint is optional.
+3. A developer runs `/azdo-apply`, which claims the item in one revision-checked update
+   (assignee and `Active` together), creates tasks only for manual or split work, and opens a
+   pull request. Tests that check a test case carry `[TC<id>]` in their name.
+4. The pull request needs `AB#<id>` in its description, passing tests and a review. The one
+   that finishes the item says `Resolved AB#<id>`; merging it into `main` should move the item
+   to `Resolved`, and if it doesn't, `/azdo-archive` records it after confirming the merge.
+5. Whoever does a `manual` task closes it with what they checked. `/azdo-archive` then checks
+   the checklist, the tasks and the test results for the merged commit, moves the test cases
+   to `Ready`, updates the design page with its ETag, and closes the item last.
 
 A bug takes the same road, shorter: `/azdo-bug` files it with a test case, the product owner
-triages it, `/azdo-apply` fixes it test first with `Fixes AB#<id>`, merging resolves it, and
-`/azdo-archive` closes it once its test passes on `main`.
+triages it, `/azdo-apply` claims it and fixes it test first, and `/azdo-archive` closes it once
+its test passed on the merged code.
 
+The design behind this, and what the pilot showed, is in
+[workflow-v2-design.md](../../../docs/workflow-v2-design.md).
 ## Where to change what
 
 This folder holds `/azdo` and everything the commands share. The other command
@@ -43,7 +50,7 @@ every step stays consistent.
 
 | To change | Edit |
 |---|---|
-| Rules every step follows: approval, manual tasks, where decisions live, commands | `references/rules.md` |
+| Rules every step follows: roles, approval, ownership, concurrency, manual tasks, privacy, commands | `references/rules.md` |
 | How a step works | `references/init.md`, `propose.md`, `bug.md`, `apply.md` or `archive.md` |
 | Work item types, fields, links and tags | `references/work-items.md` |
 | How progress is worked out and the next step offered | `references/wizard.md` |
@@ -106,7 +113,11 @@ secrets:
 | `AZDO_TEST_PLAN_ID` | The spec test plan, `azdospec.test-plan-id` |
 | `AZDO_TOKEN` | A personal access token with **Test Management (Read & write)** |
 
-Without them, CI skips the report and says so. The token expires: set a reminder to
+Without them, CI skips the report and says so, and the job still shows green:
+`/azdo-archive` looks for the published run, not the colour of the job. The publisher gives a
+case one outcome for all its tests (a pass plus a skip counts as passed) and writes it to every
+point of the case in the plan, whatever its configuration; archive reads the test reports
+for that reason. The token expires: set a reminder to
 replace it before its expiry date, or the report stops with an error.
 
 This is the only part of the workflow that runs a script rather than an MCP tool,

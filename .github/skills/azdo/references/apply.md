@@ -1,75 +1,84 @@
-# Apply — Implement an Approved Change
+# Apply — Build a Ready Requirement or Fix a Ready Bug
 
-Turns an approved requirement or bug into tasks, a branch, commits and a pull request.
+Claims a ready requirement or bug for the signed-in developer, then builds it: a branch,
+commits that reference it, tests tagged with its test cases, and a linked pull request.
 A bug follows the same steps; where it differs, the step says so.
 
 ---
 
 ## 1. Check readiness
 
-Read the requirement's state, iteration and tags with `wit_work_item`.
+Read the item with `wit_work_item`: state, board column, tags, assignee, revision,
+acceptance criteria (for a bug, its repro steps and expected result), and relations for
+its predecessors, tasks and test cases.
 
-Refuse to start unless the requirement is approved and scheduled, as `rules.md`
-defines: it carries the tag `approved` (or, in Scrum, is `Approved` or
-`Committed`), and its iteration is below the project root.
+It is ready to build when all of these hold:
 
-Say which condition fails and who resolves it. This is not bureaucracy: an item
-nobody has prioritised and nobody has scheduled is not ready to be built, and
-building it anyway is how a backlog stops meaning anything. A requirement in
-`Active` without the tag is not approved: someone started it without approval.
-Say so rather than treating the state as approval.
+- **Approved**, in the team's mode (`rules.md`): the `approved` tag, or the Ready column
+  of `azdospec.team`'s board with the item still in the process's first state.
+- **Approved as it stands**: read the item's revisions with `wit_work_item`, action
+  `list_revisions`. When its acceptance criteria (for a bug, its repro steps) changed after
+  the approval, a recorded scope-change decision from the product owner must follow that
+  change. Otherwise the new scope isn't approved yet.
+- **Specified**: acceptance criteria, or for a bug an expected result, and the test cases
+  the draft named.
+- **Unblocked**: every `Predecessor` is closed, or the user knows it isn't and accepts
+  building on it anyway.
+- **Not someone else's**: nobody is assigned, or the signed-in user is.
 
-Offer to walk the user through what it still needs, not to bypass the gate.
+An item already `Active` is resumed, not re-checked as new, when it is assigned to the
+signed-in user and the checks above hold for it. An `Active` item with no approval in its
+history waits for the product owner.
 
-Once it passes, move the requirement to the process's in-progress state
-(`rules.md`) if it isn't there already.
+When a condition fails, say which one, and who resolves it: the product owner approves
+and specifies, the current owner hands over. Offer to walk the user through it, never to
+bypass it. An iteration is not needed.
 
-## 2. Create the tasks
+## 2. Claim it
 
-Read the checklist from the requirement's description and create one Task per
-entry, in the requirement's Area Path and iteration, as its children with
-`wit_work_item_write`, action `add_child`. Every task carries the tag `azdospec`;
-an entry marked `(manual)` also carries `manual`, is left unassigned and is never
-set to `Active` by you. Name in the report who has to do it.
+Before anything else is created, claim the item in one conditional update, as
+`work-items.md` shows: a `Test` on the revision you read, then the signed-in user as
+`Assigned To` and the process's in-progress state (`rules.md`).
 
-Link tasks that must run in order with `Predecessor` on the one that waits.
-Everything left unlinked can run in parallel — that is how the streams below are
-derived, so leaving a real dependency unlinked costs you a conflict later.
+- **Refused because the item changed**: read it again. When someone else now owns it,
+  stop and say who. Otherwise go back to step 1 with the new revision.
+- **Assigned to someone else** from the start: stop, say who, and offer to draft a
+  handoff request for them. Take it over only when they, or the team lead, agree and a
+  comment on the item says so.
+- **Timed out**: read the item before trying again; the claim may have been saved.
 
-Replace the checklist in the description with nothing: the tasks are the
-checklist now, and two copies of the same list diverge within a day.
+## 3. Create the tasks that need people
 
-**A bug** is its own unit of work and gets no code tasks. Create a `manual` task only
-for work outside the code that the fix needs, such as changing a setting in a cloud
-environment.
+The checklist stays in the requirement's description: it is what `apply` ticks and
+`archive` checks. Create work items only for what someone other than the developer
+must do, or where the draft asked for them:
 
-## 3. Derive the streams
+- A **`manual` task** for each `(manual)` entry, as a child of the item, tagged `azdospec`
+  and `manual`, assigned to the person the draft named. Never start or close one.
+- **Code tasks** only when the draft split the work between people or the team plans in
+  hours; each is assigned to its developer.
 
-Group the tasks into streams that touch different files and have no dependency
-between them. Each stream is independent work that can proceed concurrently.
+Read the item's existing children first and reuse any that match: a resumed `apply`
+never creates a task twice.
 
-State the streams before starting. When there is only one, say so and work
-normally — a worktree for a single stream is overhead with no payoff.
+When the work turns out to need several people after all, ask the product owner rather
+than splitting it silently: the item keeps one owner, and the parts become tasks.
 
-With two or more streams, create a worktree per stream so concurrent work does
-not collide:
-
-```bash
-git worktree add ../<repository>-<stream> -b <branch>/<stream>
-```
+**A bug** gets a `manual` task only for work outside the code, such as changing a
+setting in a cloud environment.
 
 ## 4. Create the branch
 
-Reuse a branch that already carries the id, local or on the remote — a teammate or
-another tool may have started it, as `feature/` or `fix/`:
+Look for a branch that already carries the ID, and for open pull requests from it:
 
 ```bash
 git fetch origin
 git branch --all --list '*/AB<id>-*' '*/EXT-<id>-*'
 ```
 
-A branch listed as `remotes/origin/<branch>` is `<branch>` everywhere below.
-Otherwise name it for the item:
+Reuse the one that belongs to this item and this developer. A branch someone else is
+pushing to is theirs: don't push to it unless they agree. A branch listed as
+`remotes/origin/<branch>` is `<branch>` everywhere below. Otherwise name one:
 
 | `azdospec.repo-host` | Branch |
 |---|---|
@@ -77,19 +86,16 @@ Otherwise name it for the item:
 | `github` | `feature/AB<id>-<slug>` |
 | `external` | `feature/EXT-<id>-<slug>` |
 
-A bug's branch starts with `fix/` instead of `feature/`.
+A bug's branch starts with `fix/` instead of `feature/`. A code task owned by another
+developer gets its own branch, named for the task's ID.
 
-Create it locally from the default branch and push it with `git push -u origin
-<branch>`. Branches, commits and pushes are the one place `git` is used: the code
-is written and tested in the working copy.
+Create it from the default branch and push it with `git push -u origin <branch>`.
+Branches, commits and pushes are the one place `git` is used.
 
-The link from branch to item is made by the commits and the pull request below,
-not by the branch itself. In split organizations there is no link at all.
+## 5. Build
 
-## 5. Implement
-
-Reference the work item in every commit so the chain survives. With
-`azure-repos` or `github`:
+Reference the work item in every commit, with no state keyword. With `azure-repos` or
+`github`:
 
 ```
 <type>: <summary>
@@ -105,126 +111,88 @@ In split organizations (`external`):
 Refs: EXT-<id>
 ```
 
-`Refs:`, not `Closes:` — nothing in the repository's organization can close an
-item in the backlog's. And no `#` anywhere in the message, for the reason
-`rules.md` gives.
+No `#` anywhere else in the message, for the reason `rules.md` gives. State keywords go
+only in a pull request description: a commit reaching the default branch would move the
+item, and a commit message can't be corrected once pushed.
 
-With `github`, put state keywords such as `Fixes` only in the pull request
-description, not in commit messages: the Azure Boards app transitions an item
-when a referencing commit reaches the default branch, and a commit message
-cannot be corrected once pushed.
+Write automated tests for the item's test cases. A test that checks a test case puts its
+ID in the test's name as `[TC<id>]`, for example
+`it('rejects an expired token [TC1117]', …)`. CI reads those IDs to report results
+against the test plan, so a case with no tagged test shows as never run.
 
-Write automated tests for the requirement's test cases. A test that checks a test
-case puts its ID in the test's name as `[TC<id>]`, for example
-`it('rejects an expired token [TC1117]', …)`. CI reads those IDs to report each
-run's results against the test plan, so a case with no tagged test shows as never
-run.
-
-Test each scenario at the lowest level that can check it: rules and edge cases in
-unit and API tests, and only whole user flows through the UI. A scenario that a user
-performs in a browser gets a Playwright test in `e2e/tests/<capability>/`, written as
-`e2e/README.md` describes: `test` from `fixtures.js`, the `[TC<id>]` in its title,
-and the capability's tag, such as `@web`. Add `@smoke` only when it covers the core
-path every release must keep working.
+Test each scenario at the lowest level that can check it: rules and edge cases in unit
+and API tests, and only whole user flows through the UI. A scenario a user performs in a
+browser gets a Playwright test in `e2e/tests/<capability>/`, written as `e2e/README.md`
+describes: `test` from `fixtures.js`, the `[TC<id>]` in its title, and the capability's
+tag, such as `@web`. Add `@smoke` only for the core path every release must keep working.
+A UI test that was skipped proves nothing; `archive` treats it so.
 
 A case that can only be tested by hand, such as a sign-in that needs a real person's
-multi-factor prompt, or a check of cloud settings, gets no tag; say so in the pull
-request.
+multi-factor prompt, gets no tag; say so in the pull request, and make sure the item names
+who will check it.
 
-**A bug** is fixed test first. Write the test for its test case and run it to see it
-fail for the reason the bug describes; a test that passes before the fix proves
-nothing. Then fix the code until it passes. Fix only the bug: a refactoring or an
-improvement noticed on the way is a requirement of its own.
+**A bug** is fixed test first. Write the test for its test case and run it to see it fail
+for the reason the bug describes; a test that passes before the fix proves nothing. Then
+fix the code until it passes. Fix only the bug: a refactoring noticed on the way is a
+requirement of its own.
 
-Post a progress comment on the requirement at each milestone — a stream
-finished, a decision taken, a blocker hit — with `wit_work_item_comment_write`,
-in Markdown. Never more than one comment every five minutes; a work item nobody
-can read is as bad as no work item.
+When the scope turns out to be wrong — a scenario can't be met as written, or a new one
+is needed — stop and use `/azdo-propose <id> <change>`. The product owner decides; the code
+follows the decision, not the other way round.
 
-```markdown
-## Progress — <date>
-
-### Done
-### In progress
-### Notes
-### Acceptance criteria
-### Next
-### Blockers
-```
-
-Keep analysis, stream plans and working notes local. Azure DevOps gets
-milestones, not a transcript.
+Tick the checklist entries in the item's description as they are done, with a revision
+guard. Keep plans, analysis and working notes local: Azure DevOps gets milestones, not a
+transcript.
 
 ## 6. Open the pull request
 
-The description is what links the pull request to the work items:
+One item may take several pull requests. Only the one that finishes it names a state:
+
+| This pull request | Description carries |
+|---|---|
+| Finishes the requirement or bug | `Resolved AB#<id>` in Agile and CMMI; `AB#<id>` in Scrum and Basic, which have no Resolved state |
+| Is one part, with more to come | `AB#<id>` only |
+| Finishes a code task | `Fixes AB#<task id>` for that task, repeating `Fixes` before each one |
+
+Leave `manual` tasks out: merging code doesn't do them. Put the IDs in the description,
+not the title, which links nothing. A state keyword applies only when the pull request
+is merged into the default branch.
 
 ```markdown
-<what it does>
+<what it does, and for a bug what was wrong>
 
-AB#<id>
-Fixes AB#<task id>, Fixes AB#<task id>
+Resolved AB#<id>
 ```
 
 | `azdospec.repo-host` | Open it with |
 |---|---|
 | `github` | GitHub `create_pull_request`, from the branch into the default branch |
-| `azure-repos` | Azure DevOps `repo_pull_request_write`, from the branch into the default branch, then `wit_work_item_link_write`, action `link_to_pull_request`, for the requirement and each code task |
+| `azure-repos` | Azure DevOps `repo_pull_request_write`, from the branch into the default branch, then `wit_work_item_link_write`, action `link_to_pull_request`, for the item and each code task |
 
-On Azure Repos, the work item links are what satisfy the `Work item linking`
-policy. Where the tool offers it, set the pull request to complete its linked work
-items on merge, so the tasks close without someone ticking them by hand; otherwise
-say that whoever completes the pull request should tick that option.
+Request a reviewer who isn't the author. When the repository runs the work item check
+described in the `azdo` README, a pull request without `AB#<id>` in its description fails
+it; the check reads the text only, so confirm the link for real.
 
-The links come only from the description: `AB#` in the title links nothing.
-Repeat `Fixes` before every task — with one keyword before a list, only the
-first item transitions. Leave `manual` tasks out of the `Fixes` list: merging
-code doesn't do them. The requirement carries `AB#<id>` without a keyword, so
-merging closes the code tasks but leaves the requirement for `/azdo-archive`.
-Merging into any branch other than the default links but transitions nothing.
-
-**A bug** is the item the pull request fixes, so it takes the keyword:
-
-```markdown
-<what was wrong, and what the fix changes>
-
-Fixes AB#<bug id>
-```
-
-`Fixes` moves an item to the first state of the Resolved category, and to the
-Completed category only when there is none. An Agile or CMMI bug therefore becomes
-`Resolved` on merge, fixed but not yet confirmed; `/azdo-archive` closes it once its
-test passes on the default branch. In Scrum and Basic it goes straight to `Done`.
-
-When the repository runs the work item check described in the `azdo` README, a pull
-request whose description has no `AB#<id>` fails it and can't be merged.
-
-With `github`, confirm the link exists rather than assuming the Azure Boards app
-made it: read the requirement with `wit_work_item`, relations expanded, and look
-for a relation named `GitHub Pull Request`.
-
-The link can take a minute to appear. When it is still missing, say so and point
-the user at the repository's entry in **Project settings > GitHub connections**;
-do not report the pull request as linked. A missing link means the repository
-isn't connected after all: `azdospec.repo-host` should be `external` until it is.
+With `github`, read the item with `wit_work_item`, relations expanded, and look for a
+relation named `GitHub Pull Request`. It can take a minute to appear. When it is still
+missing, say so and point the user at the repository's entry in **Project settings >
+GitHub connections**; don't report the pull request as linked.
 
 In split organizations, open the pull request on the repository's own host, titled
-`EXT-<id> <slug>`, with `EXT-<id>` and no `AB#` in the description: on Azure Repos
-in another organization through that organization's server, on an unconnected
-GitHub repository with `create_pull_request`, and elsewhere by asking the user. Don't
-link work items: the IDs belong to another organization, and the repository's
-organization would read them as its own items. No backlog URL in the description
-either.
+`EXT-<id> <slug>`, with `EXT-<id>` and no `AB#` in the description, and link no work items:
+the IDs belong to another organization. No backlog URL in the description either.
 
 ## 7. Report
 
-Give the pull request URL, which tasks it closes, which manual tasks remain and
-who must do them, and what remains before `/azdo-archive` — every task done, and
-the pull request merged. With `github`, say whether the link to the work item was
+Post one comment on the item: the pull request, and what remains before it can be
+archived — other pull requests, manual tasks with their owners, checks someone has to do
+by hand. Then tell the user the same, and whether the link to the work item was
 confirmed.
 
-In split organizations the pull request closes nothing. Say so, and that the
-tasks are moved to Done by hand in the backlog once it merges.
+What happens on merge: with `Resolved AB#<id>`, the item should move to `Resolved`.
+If it doesn't — the repository isn't connected, or the keyword wasn't recognised —
+`/azdo-archive` records `Resolved` after confirming the merge. Nobody needs another pull
+request for it.
 
-Finish with the last section of `wizard.md`. The next step belongs to the reviewers;
-`/azdo-archive` follows once the pull request is merged and every task is done.
+Finish with the last section of `wizard.md`. The next step belongs to the reviewer;
+`/azdo-archive` follows once the final pull request is merged and every task is done.

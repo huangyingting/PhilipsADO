@@ -27,9 +27,9 @@ and the administrators who keep the setup running.
 ## 1. Overview
 
 We use **spec-driven development**: before any code is written, the change is described
-as requirements with testable acceptance criteria, and someone who owns the backlog
-approves it. The code then implements exactly those requirements, the tests prove it, and
-once the change ships, the specification is updated to say what the product does now.
+as requirements with testable acceptance criteria, and the product owner approves it. One
+developer then claims it, the code implements exactly those requirements, the tests prove
+it on the merged code, and the specification is updated to say what the product does now.
 
 The plan and the record of the work live in **Azure DevOps**: the backlog in Azure Boards,
 the acceptance tests in Azure Test Plans, and the design in the project wiki. The code lives
@@ -41,19 +41,21 @@ things stand:
 
 ```mermaid
 flowchart LR
-    A["/azdo-init<br/>connect a clone<br/>(once)"] --> B["/azdo-propose<br/>draft requirements<br/>and test cases"]
-    B --> C{{"Product owner<br/>approves and<br/>schedules"}}
-    C --> D["/azdo-apply<br/>tasks, branch,<br/>code, pull request"]
+    A["/azdo-init<br/>connect a clone<br/>(once)"] --> B["/azdo-propose<br/>draft or refine<br/>stories and test cases"]
+    B --> C{{"Product owner<br/>approves"}}
+    C --> D["/azdo-apply<br/>claim, branch,<br/>code, pull request"]
     D --> E{{"Review, CI,<br/>merge"}}
-    E --> F["/azdo-archive<br/>update the spec,<br/>close the story"]
-    S["/azdo<br/>status and next step"] -.-> B & D & F
+    E --> F["/azdo-archive<br/>check the evidence,<br/>update the spec, close"]
+    S["/azdo<br/>what's waiting<br/>for you"] -.-> B & D & F
 ```
 
-The hexagon-shaped steps are done by people. Copilot never approves a requirement on its
-own, never merges a pull request, and never closes a task that only a person can do.
+The hexagon-shaped steps are done by people. Copilot never approves a requirement, never
+takes an item someone else owns, never merges a pull request, and never closes a task that
+only a person can do.
 
 Bugs take a shorter road through the same steps: `/azdo-bug` reports one, the product owner
-triages it, `/azdo-apply` fixes it and `/azdo-archive` closes it. See [Bugs](#8-bugs).
+triages it, a developer claims and fixes it with `/azdo-apply`, and `/azdo-archive` closes it.
+See [Bugs](#8-bugs).
 
 ## 2. Where everything lives
 
@@ -96,11 +98,14 @@ The project uses the **Agile** process.
 
 | Item | Work item type | Created by | Notes |
 |---|---|---|---|
-| Change | Feature | `/azdo-propose` | Only when a change has more than one requirement |
-| Requirement | User Story | `/azdo-propose` | One behaviour change, with Gherkin acceptance criteria |
+| Change | Feature | `/azdo-propose`, or anyone on the board | Only when a change has more than one story |
+| Requirement | User Story | `/azdo-propose`, or anyone on the board | One behaviour change, with Gherkin acceptance criteria and a short checklist |
 | Test case | Test Case | `/azdo-propose` | One per scenario, linked to its story with *Tested By* |
-| Task | Task | `/azdo-apply` | Children of the story, created only when the work starts |
+| Task | Task | `/azdo-apply` | Only for work a person outside the code must do (`manual`), or when a story is split between developers |
 | Defect | Bug | `/azdo-bug` | Something that doesn't work as specified; `Tested By` the test case that proves it fixed |
+
+A story or Feature someone filed on the board is refined with `/azdo-propose <id>` rather
+than copied.
 
 ### Tags
 
@@ -108,35 +113,47 @@ The project uses the **Agile** process.
 |---|---|---|---|
 | `azdospec` | Everything the workflow creates | Belongs to this workflow | Copilot |
 | `ADDED` / `MODIFIED` / `REMOVED` | User stories | What the story does to the specification | Copilot, in the draft |
-| `approved` | User stories and bugs | The product owner accepted it | **The product owner only** |
+| `approved` | User stories and bugs | The product owner approved it for development, when the team uses the tag (below) | **The product owner only** |
 | `manual` | Tasks | Work no code change can do, such as registering an app or configuring a server | Copilot, from the draft |
 
-### Approval is a tag, not a state
+### Approval and ownership
 
 In the Agile process, `Active` only means that someone has started. It does not mean the
-story was accepted. A story is **ready to build** when both are true:
+story was approved. A story or bug is **ready** when the product owner has approved its
+scope, which the team records in one way, set by `/azdo-init` as `azdospec.readiness`:
 
-1. It carries the tag `approved`.
-2. Its iteration is a sprint (for example `PhilipsADO\Iteration 1`), not the project root.
+| Mode | The product owner | Used here |
+|---|---|---|
+| `tag` | Adds the tag `approved` | **Yes**, for now |
+| `column` | Moves the card to the **Ready** column of the team's board (the state stays `New`) | Not yet: the team board has no Ready column, and bugs are shown as tasks |
 
-`/azdo-apply` refuses to start on a story that fails either check.
+A sprint is optional: plan with iterations if the team wants to, but `/azdo-apply` doesn't
+require one.
+
+**One owner at a time.** A ready item is unassigned, or assigned to the developer chosen at
+planning. `/azdo-apply` claims it for you in one revision-checked update, setting *Assigned
+To* and `Active` together, so two people can't claim the same item. If someone else already
+owns it, Copilot stops and tells you who. Taking it over needs their agreement, or the team
+lead's, and a comment on the item. When two people work on one story, the story keeps one
+owner and the parts become tasks.
+
+**Scope changes need the product owner.** Once a story is approved, a change to its
+behaviour or acceptance criteria goes back to the product owner, with
+`/azdo-propose <id> <change>`. Fixing a typo doesn't.
 
 ### Stages
 
-`/azdo` places every story in exactly one stage:
+`/azdo` places every story and bug in exactly one stage, from its state, readiness and owner:
 
-| Stage | When | What happens next |
+| Stage | State | What happens next |
 |---|---|---|
-| Draft | Not approved, or not in a sprint | The product owner approves and schedules it |
-| Ready to build | Approved and scheduled, no tasks yet | A developer runs `/azdo-apply <id>` |
-| In progress | Has tasks; the pull request is open or missing, or a code task is open | Finish, review and merge |
-| Waiting on manual tasks | Code merged, but a `manual` task is open | The person named on the task does it and closes it |
-| Ready to archive | Every task closed and the pull request merged | A developer runs `/azdo-archive <id>` |
-| Archived | The story is `Closed` | Nothing |
+| Draft | `New`, not approved | The product owner approves it, or rejects it with a reason. A bug here is *waiting for triage* |
+| Ready | `New`, approved | A developer claims it with `/azdo-apply <id>` |
+| In progress | `Active`, assigned | Its owner builds it and gets the pull request merged |
+| Awaiting verification | `Resolved` | Manual tasks are closed by their owners; then the owner runs `/azdo-archive <id>` |
+| Done | `Closed` | Nothing |
 
-Bugs go through the same stages. A bug that is not yet approved and scheduled is *waiting
-for triage*, a bug needs no code tasks, and a bug is ready to archive as soon as its fix is
-merged.
+`/azdo` shows what is waiting for you first, then the team's queue.
 
 ### Dependencies
 
@@ -148,17 +165,21 @@ archived. Stories in different capabilities that affect each other get a *Relate
 
 | Role | Does | Typical actions |
 |---|---|---|
-| **Product owner** | Decides what is built and when | Describes the need, answers Copilot's questions, reviews the draft, adds `approved`, sets the iteration, accepts decisions, triages bugs |
-| **Developer** | Builds approved stories and fixes bugs with Copilot | Runs `/azdo-propose`, `/azdo-apply`, `/azdo-archive`; reviews and corrects the code Copilot writes; keeps tests tagged |
+| **Product owner** | Decides what is built and when | Describes the need, reviews drafts, approves stories, triages bugs, decides on scope changes while work is in progress |
+| **Reporter** | Raises a need or a problem | Files a story or Feature on the board, or runs `/azdo-bug`; confirms Copilot's draft. Confirming files it; it doesn't approve it |
+| **Developer** | Builds approved stories and fixes bugs with Copilot | Claims an item with `/azdo-apply`, reviews and corrects the code Copilot writes, keeps tests tagged, runs `/azdo-archive` |
 | **Reviewer** | Checks the pull request | Reviews the code and tests, approves the pull request |
-| **Anyone who finds a problem** | Reports it | Runs `/azdo-bug`, or asks a developer to; answers questions about how to reproduce it |
-| **Owner of a manual task** | Does work outside the code | Registers the app, configures the server, gets the sign-off, then closes the task in Azure Boards |
-| **Project administrator** (Azure DevOps) | Keeps the project structure | Creates Area Paths, manages the GitHub connection and team settings |
+| **Verifier**, or **owner of a manual task** | Does a check or work outside the code | Registers the app, configures the server, checks a flow by hand; records what they did and on which build, then closes the task |
+| **Project administrator** (Azure DevOps) | Keeps the project structure | Creates Area Paths, manages the GitHub connection, team settings and board columns |
 | **Repository administrator** (GitHub) | Keeps the repository safe | Maintains branch rules and secrets, renews the CI token |
 
 One person can hold several roles. On a small team the developer is often the reviewer too;
 the branch rules allow a repository administrator to merge their own pull request, but
 everyone else needs a reviewer.
+
+*Assigned To* always names the person accountable for the item right now: the developer
+while it is being built and verified, the person who will do a manual task. Copilot works as
+whoever is signed in, and never assigns work to someone who didn't agree to it.
 
 ## 5. Getting started
 
@@ -225,6 +246,8 @@ git config --local azdospec.spec-store testplans
 git config --local azdospec.test-plan-id 1091
 git config --local azdospec.repo-host github
 git config --local azdospec.design-page "/TaskFlow Design Document"
+git config --local azdospec.team "PhilipsADO Team"
+git config --local azdospec.readiness tag
 ```
 
 ### Step 4: Check it works
@@ -233,8 +256,8 @@ git config --local azdospec.design-page "/TaskFlow Design Document"
 /azdo
 ```
 
-You should see a table of the current stories and their stages, followed by a question
-offering the next step. If Copilot says a server is missing or not signed in, see
+You should see what is waiting for you, then a table of the current stories and their
+stages, followed by a question offering the next step. If Copilot says a server is missing or not signed in, see
 [Troubleshooting](#14-troubleshooting).
 
 ## 6. The commands
@@ -253,28 +276,39 @@ takes the next step without your answer.
 /azdo 1094
 ```
 
-Reads Azure Boards and GitHub, places every story and bug in a stage, and recommends one next
-step. It changes nothing. With an ID it reports on that item only.
+Reads Azure Boards and GitHub and changes nothing. It shows **what is waiting for you** —
+items assigned to you, pull requests waiting for your review — then every open story and bug
+with its stage and owner, and recommends one next step. With an ID it reports on that item
+only. If a server can't be reached, it says what it couldn't read rather than showing an
+empty list.
 
-It recommends, in this order: an item ready to archive, a critical or high-severity bug, a
-story ready to build whose predecessors are done, an open pull request waiting for review,
-manual tasks waiting on someone, drafts and bugs waiting for the product owner, and finally
-`/azdo-propose` when there is nothing at all.
+It recommends, in this order: a critical bug; your own item that is ready to verify and
+archive; your own work in progress or a review waiting for you; a ready item, yours first,
+then an unassigned one whose predecessors are done; for a product owner, drafts and bugs
+waiting for triage; and finally `/azdo-propose` when there is nothing at all.
 
-A product owner can approve and schedule a story or bug from this menu. Copilot offers that
-choice only to someone who says they decide for the backlog.
+Approving is done on the board by the product owner. `/azdo` says what they need to do but
+never does it.
 
 ### `/azdo-init` — connect a clone (once per clone)
 
 Writes the `azdospec.*` settings described in [Getting started](#step-3-connect-your-clone).
-Run it again to change them. It also checks for the test plan, the design page, the team's
-area settings and the branch rules, and tells you what is missing and who can fix it.
+Run it again to change them. It also checks for the test plan, the design page, the team, how
+approval is recorded, the team's area and bug settings and the branch rules, and tells you
+what is missing and who can fix it.
 
-### `/azdo-propose <idea>` — draft a change
+### `/azdo-propose` — draft, refine or revise a change
 
 ```
 /azdo-propose Let users share a task list with other team members, read-only
+/azdo-propose 1095
+/azdo-propose 1094 Also reject tokens issued for another application
 ```
+
+With an idea, Copilot drafts a new change. With the ID of a story or Feature someone filed on
+the board, it refines that item — adding acceptance criteria, child stories and test cases —
+instead of creating a copy. With an ID and a change, it revises a story that is already ready
+or in progress.
 
 1. **Reads the current specification** of the capabilities the idea touches, so it doesn't
    propose something that already exists.
@@ -283,11 +317,17 @@ area settings and the branch rules, and tells you what is missing and who can fi
    If you ask it to choose for you, it records its choice under **Decisions** on the story,
    marked as proposed, so the product owner sees it.
 3. **Shows the whole draft**: the Feature (if there is more than one story), each story with
-   its delta tag and Gherkin scenarios, dependencies, the task checklist with manual items
-   marked, and where each item will go.
-4. **Creates it only after you approve.** Stories are created as drafts (`New`, no
-   `approved` tag), with one test case per scenario in the capability's test suite, in the
-   `Design` state.
+   its delta tag and Gherkin scenarios, dependencies, a short checklist with manual items and
+   who will do them, the test cases, and where each item will go.
+4. **Creates or updates it only after you confirm.** Stories are created as drafts (`New`),
+   with one test case per scenario in the capability's test suite, in the `Design` state.
+   Your confirmation files the draft; the product owner still approves it.
+
+A **revision** of an approved story shows what changes against what was approved. Changed
+behaviour or acceptance criteria are written only after the product owner decides, and the
+decision is recorded with them on the story; `/azdo-apply` won't build changed criteria
+without it. The story's `Ready` test cases are never edited before the change
+ships; changed scenarios get new `Design` cases that replace them at archive.
 
 If a capability doesn't exist yet, Copilot asks you to have a project administrator create
 its Area Path first. If what you describe is really something broken, Copilot says so and
@@ -299,114 +339,110 @@ offers `/azdo-bug` instead.
 /azdo-bug The task list still shows a task after I delete it and refresh the page
 ```
 
-1. **Checks it is a bug** and not unfinished work or a new wish. See [Bugs](#8-bugs).
+1. **Checks it is a bug** and not unfinished work, a test or environment problem, or a new
+   wish. See [Bugs](#8-bugs).
 2. **Asks for the facts it doesn't have**: steps to reproduce, expected and actual result,
-   environment and version, how often it happens, and the impact. It proposes a severity and
-   says why.
+   environment and version, how often it happens, the impact, and who should check the fix if
+   it needs a person. It proposes a severity and says why.
 3. **Finds what it belongs to**: the capability, the test case that describes the expected
    behaviour, the story that introduced it, and any open bug that looks the same.
-4. **Shows the draft** and creates it only after you approve: the Bug, its links, and a new
-   test case in `Design` when no existing one covers the behaviour.
+4. **Shows the draft** and creates it only after you confirm: the Bug, its links, and a new
+   test case in `Design` when no existing one covers the behaviour. The bug is left
+   unassigned, in the product owner's triage queue.
 
-### `/azdo-apply [id]` — build an approved story or fix an approved bug
+### `/azdo-apply [id]` — claim and build a ready story or bug
 
 ```
 /azdo-apply 1094
 ```
 
-1. **Checks readiness**: the `approved` tag and a sprint. If either is missing, it says what
-   and who can fix it, and stops.
-2. Moves the story to `Active`.
-3. **Creates the tasks** from the checklist in the story's description, as child tasks in the
-   same area and sprint, and removes the checklist (the tasks replace it). Manual tasks get
-   the `manual` tag and are left unassigned.
-4. **Creates or reuses the branch** `feature/AB<id>-<short-name>`.
+1. **Checks readiness**: approved (the `approved` tag here), acceptance criteria present,
+   predecessors done, and nobody else assigned. If something fails, it says what and who can
+   fix it, and stops.
+2. **Claims it** for you: *Assigned To* and `Active` in one update that fails if anyone
+   changed the item since it was read. If someone else got there first, it stops.
+3. **Creates tasks only where people are needed**: one per `(manual)` checklist entry,
+   assigned to the person named, and code tasks only when the draft split the work. The
+   checklist stays in the story, and Copilot ticks it as entries are done.
+4. **Creates or reuses the branch** `feature/AB<id>-<short-name>`, never someone else's.
 5. **Implements** the story with tests. Each commit message ends with `AB#<id>`. Each test
-   that checks a test case carries `[TC<id>]` in its name.
-6. **Posts progress comments** on the story at milestones only, at most one every five
-   minutes.
-7. **Opens the pull request** with `AB#<story>` and `Fixes AB#<task>` for each code task in
-   the description, then checks that Azure Boards actually linked it.
+   that checks a test case carries `[TC<id>]` in its name. If the scope turns out to be wrong,
+   it stops and suggests `/azdo-propose <id> <change>`.
+6. **Opens the pull request**, asks for a reviewer, and checks that Azure Boards linked it.
+   The pull request that finishes the story says `Resolved AB#<id>`; an earlier, partial one
+   says just `AB#<id>`.
+7. **Comments once** on the story: the pull request, and what remains, with names.
 
 The code is yours to review. Copilot writes it in your working copy; read it, run it and
 correct it before you ask for a review.
 
-For a bug it creates no code tasks, uses a `fix/AB<id>-<short-name>` branch, writes the
-failing test first, and puts `Fixes AB#<bug>` in the pull request.
+For a bug it uses a `fix/AB<id>-<short-name>` branch and writes the failing test first.
 
-### `/azdo-archive [id]` — close a finished story or a fixed bug
+### `/azdo-archive [id]` — verify and close a delivered story or bug
 
 ```
 /azdo-archive 1094
 ```
 
-1. **Checks the work is finished**: every task closed, the pull request merged into `main`,
-   and no failed test case in the test plan. A test case with no result is listed for you
-   to confirm it was tested by hand. If a manual task is open, it names the task and stops;
-   it never closes it for you.
-2. **Updates the specification**: moves the story's test cases from `Design` to `Ready`, or
-   edits or closes the ones a `MODIFIED` or `REMOVED` story replaces.
-3. **Updates the design page** with the story's decisions, now as facts rather than
-   proposals.
-4. **Closes the story**, and the Feature when all of its stories are closed, with a comment
-   saying what changed in the specification.
+1. **Checks it is delivered**: the final pull request merged into `main` and not reverted,
+   every checklist entry ticked, every task closed — a `manual` task by the person who did
+   it. If the story is still `Active` although its final pull request merged, the owner's
+   archive records `Resolved` first, with the pull request and commit.
+2. **Checks the evidence** for the merged commit, not the latest run: the CI run for that
+   commit, the tagged tests in its reports, and the result published to the test plan. A
+   skipped UI test, a green job that published nothing, or a run from another branch is not
+   evidence. A check done by hand needs who did it, on which build, and the result.
+3. **Updates the specification** one write at a time, each guarded against someone else's
+   edit: moves the story's test cases from `Design` to `Ready`, closes the ones a `MODIFIED` or
+   `REMOVED` story replaces once nothing else uses them, and adds the story's decisions to the
+   design page, keeping anything someone else changed there.
+4. **Closes the story last**, and the Feature when its outcome is met, with a comment saying
+   what changed. If something fails halfway, running it again picks up where it stopped.
+
+*Closed* means verified on `main`, not released to users.
 
 ## 7. A change from start to finish
 
-This follows a real story, **1094 Authentication and security**, through every step.
+An example of a story going through every step. The IDs are illustrative.
 
-**1. The idea.** The product owner wants every API endpoint protected by sign-in. A developer
-runs something like:
+**1. The idea.** An end user files a Feature on the board: *Share a task list*. A developer
+runs `/azdo-propose <feature id>`. Copilot reads the Feature and the current specification of
+the Web capability, then asks its questions in one list: who can see a shared list, whether
+they can edit it, what happens when access is removed.
 
-```
-/azdo-propose Protect every TaskFlow API endpoint with sign-in, rate limiting and HTTPS only
-```
+**2. The draft.** Copilot shows two stories under the Feature, each `ADDED`, with scenarios
+such as *A viewer sees the shared list* and *A viewer can't edit a task*; a checklist with one
+entry marked `(manual)` for the product owner to confirm the wording of the invitation email;
+one test case per scenario; and the destination `PhilipsADO\Web`. The reporter confirms, and
+Copilot creates the stories and test cases, in `Design`.
 
-Copilot reads the current specification, then asks its questions in one list, for example
-which identity provider to use and where the service runs. The product owner answers:
-Microsoft Entra ID, on Azure virtual machines.
+**3. Approval.** The product owner reads the stories on the board and adds `approved` to the
+first one. It is now ready; nobody owns it yet.
 
-**2. The draft.** Copilot shows the user story with the tag `ADDED` and its scenarios, such as
-*Reject a request without a token* and *Reject an expired token*; a task checklist with two
-items marked `(manual)`; the destination `PhilipsADO\Security`; and its links. The developer
-replies "approve", and Copilot creates story 1094 and one test case per scenario in the
-Security suite (1140).
-
-**3. Approval.** The product owner opens story 1094 on the board, reads it, adds the tag
-`approved` and sets the iteration to `PhilipsADO\Iteration 1`.
-
-**4. Build.** The developer runs `/azdo-apply 1094`. Copilot creates five tasks:
-
-| Task | Title | Kind |
-|---|---|---|
-| 1135 | Register TaskFlow in Microsoft Entra ID and add sign-in to the web and mobile apps | `manual` |
-| 1136 | Validate Entra access tokens on every API endpoint, including the one-hour limit | code |
-| 1137 | Add rate limiting on every endpoint | code |
-| 1138 | Configure TLS on the Azure virtual machines and confirm disk encryption | `manual` |
-| 1139 | Write security tests | code |
-
-It then creates the branch `feature/AB1094-authentication-security`, writes the code and
-tests, and opens pull request #1 with this in the description:
+**4. Build.** A developer runs `/azdo-apply <story id>`. Copilot claims the story — assigned to
+the developer, `Active` — and creates one `manual` task, assigned to the product owner. It
+creates `feature/AB<id>-share-task-list`, writes the code and tests tagged `[TC<id>]`, including
+an E2E test for the viewer's flow, and opens the pull request:
 
 ```
-AB#1094
-Fixes AB#1136, Fixes AB#1137, Fixes AB#1139
+Lets the owner of a task list share it read-only with team members.
+
+Resolved AB#<story id>
 ```
 
-The manual tasks 1135 and 1138 are left out of `Fixes`, because merging code doesn't do them.
+**5. Review and merge.** GitHub runs the *Work item reference*, *Tests* and *E2E* checks. A
+reviewer approves and the pull request is merged into `main`. The story should move to
+`Resolved`; CI runs the tests on `main` and reports the tagged results to test plan 1091.
 
-**5. Review and merge.** GitHub runs the *Work item reference*, *Tests* and *E2E* checks. A reviewer
-approves, and the pull request is merged. Azure Boards closes tasks 1136, 1137 and 1139, and
-CI reports the tagged test results to test plan 1091.
+**6. Manual task.** The product owner checks the invitation email on the test environment,
+writes what they saw and on which build in the task, and closes it.
 
-**6. Manual tasks.** Whoever registers the app in Entra ID closes task 1135; whoever
-configures the virtual machines closes 1138.
+**7. Archive.** The developer runs `/azdo-archive <story id>`. Copilot confirms the merge, the
+ticked checklist and the closed task, finds the CI run for the merge commit, checks that every
+tagged test ran and passed — including the E2E test, against a deployment of that build —
+moves the test cases to `Ready`, adds the decisions to the design page and closes the story.
 
-**7. Archive.** The developer runs `/azdo-archive 1094`. Copilot checks the tasks, the merge
-and the test results, moves the test cases to `Ready`, writes the decisions (Microsoft Entra
-ID, Azure virtual machines) into the design page, and closes the story.
-
-At any point, `/azdo` shows which of these steps the story is at.
+At any point, `/azdo` shows which of these steps the story is at and who has to act.
 
 ## 8. Bugs
 
@@ -441,34 +477,41 @@ Triage a critical bug the same day, not at the next planning meeting.
 
 ```mermaid
 flowchart LR
-    A["/azdo-bug<br/>report, with a<br/>test case"] --> B{{"Product owner<br/>triages: priority,<br/>approved, sprint"}}
-    B --> C["/azdo-apply<br/>failing test first,<br/>then the fix"]
+    A["/azdo-bug<br/>report, with a<br/>test case"] --> B{{"Product owner<br/>triages: priority,<br/>approves"}}
+    B --> C["/azdo-apply<br/>claim, failing test<br/>first, then the fix"]
     C --> D{{"Review, CI,<br/>merge"}}
-    D --> E["/azdo-archive<br/>test passed on main,<br/>close the bug"]
+    D --> E["/azdo-archive<br/>test passed on the<br/>merged code, close"]
 ```
 
-1. **Report.** `/azdo-bug` creates the Bug (`New`) with its repro steps, severity and
-   environment, linked to the story that introduced the behaviour and to a test case. When no
-   test case covered the behaviour, it creates one: the spec had a gap, and the fix closes it.
-2. **Triage.** The product owner sets the priority, adds `approved` and puts the bug in a
-   sprint, or closes it as *Won't fix* or *As designed* with a comment.
-3. **Fix.** `/azdo-apply <bug>` writes the test for the bug's test case, tagged `[TC<id>]`,
-   and runs it to see it **fail** for the reason the bug describes. Only then does it fix the
-   code. The branch is `fix/AB<id>-<short-name>` and the pull request description says
-   `Fixes AB#<bug>`.
-4. **Merge.** Azure Boards moves the bug to `Resolved`: fixed, but not yet confirmed.
-5. **Close.** After CI has reported the test results from `main`, `/azdo-archive <bug>` checks
-   that the bug's test case passed and closes the bug. A new test case moves to `Ready`.
+1. **Report.** `/azdo-bug` creates the Bug (`New`, unassigned) with its repro steps, severity
+   and environment, linked to the story that introduced the behaviour and to a test case. When
+   no test case covered the behaviour, it creates one: the spec had a gap, and the fix closes
+   it.
+2. **Triage.** The product owner sets the priority and approves it, or closes it as *Won't
+   fix*, *As designed* or a duplicate with a comment. Filing a bug, even a critical one, isn't
+   approval to start.
+3. **Fix.** A developer runs `/azdo-apply <bug>`, which claims it, writes the test for the
+   bug's test case, tagged `[TC<id>]`, and runs it to see it **fail** for the reason the bug
+   describes. Only then does it fix the code. The branch is `fix/AB<id>-<short-name>` and the
+   pull request description says `Resolved AB#<bug>`.
+4. **Merge.** The bug moves to `Resolved`: fixed, but not yet confirmed.
+5. **Close.** `/azdo-archive <bug>` checks that the bug's test passed on the merged code, and
+   that whoever was to check the fix by hand has done so, then closes the bug. A new test case
+   moves to `Ready`.
 
 ### Failures found by CI
 
-A test that fails on `main` after a merge is a bug. Run `/azdo-bug` and say so; Copilot reads
-the failed results of the latest run from the test plan and fills in the test case, the error
-and the build link.
+When a test fails on `main` after a merge, work out what failed before filing anything.
+`/azdo-bug` reads the failing run for that commit and its results:
 
-A test that fails, then passes when the job runs again, is **flaky**. That is a bug too, in
-the test rather than the product. Report it, and mark the test `test.fixme` until it is fixed
-rather than letting it fail at random; a test nobody trusts stops protecting anything.
+| The failure | What it is |
+|---|---|
+| The product no longer does what a `Ready` test case says | A bug in the product: `/azdo-bug` |
+| The test fails, then passes when the job runs again | A **flaky** test: a bug in the test, not the product. Report it, and mark the test `test.fixme` until it is fixed, with someone assigned to fix it |
+| The environment, the network, a missing secret or report | Not a product bug: tell whoever runs CI |
+
+A story whose own test fails during `/azdo-archive` goes back to its developer. A failure
+caused by something else doesn't reopen or reassign that story.
 
 ## 9. Writing good requirements
 
@@ -505,11 +548,13 @@ Every story says what it does to the specification:
 | Tag | Use when | Must include |
 |---|---|---|
 | `ADDED` | The behaviour doesn't exist yet | The new scenarios |
-| `MODIFIED` | Existing behaviour changes | The new scenarios, a *Related* link to the closed story that introduced the old behaviour, and the old behaviour quoted |
-| `REMOVED` | Behaviour goes away | A *Related* link to the story that introduced it, and the behaviour quoted |
+| `MODIFIED` | Existing behaviour changes | The new scenarios, a *Related* link to the closed story that introduced the old behaviour, the old behaviour quoted, and new `Design` test cases each *Related* to the `Ready` case they replace |
+| `REMOVED` | Behaviour goes away | A *Related* link to the story that introduced it, the behaviour quoted, the test cases it retires, and how the removal is checked |
 
 `/azdo-archive` uses the tag to update the specification, so a `MODIFIED` or `REMOVED` story
-that doesn't say what it replaces can't be archived.
+that doesn't say what it replaces can't be archived. A refactoring that changes no behaviour
+has no delta tag: its description says "no spec change" and names the tests that must keep
+passing.
 
 ### One story, one behaviour
 
@@ -528,10 +573,11 @@ design page. If the design page and a story disagree, Copilot points it out and 
 
 ```
 feature/AB<story id>-<short-name>
+fix/AB<bug id>-<short-name>
 ```
 
-For example `feature/AB1094-authentication-security`. If a branch with the story's ID already
-exists, locally or on GitHub, Copilot reuses it.
+For example `feature/AB1094-authentication-security`. If a branch with the item's ID already
+exists and is yours, Copilot reuses it; it never pushes to a branch someone else is working on.
 
 ### Commit messages
 
@@ -541,27 +587,32 @@ feat: verify Entra ID tokens on every endpoint
 AB#1094
 ```
 
-Every commit references the story with `AB#<id>`. Don't put `Fixes` or `Closes` in commit
-messages: a pushed commit message can't be corrected, and Azure Boards acts on it as soon as
-the commit reaches `main`.
+Every commit references the item with `AB#<id>`. Don't put `Fixes`, `Resolved` or `Closes` in
+commit messages: a pushed commit message can't be corrected, and Azure Boards acts on it as
+soon as the commit reaches `main`.
 
 ### Pull request description
 
 ```
 Protect every API endpoint with Entra ID, rate limiting and HTTPS only.
 
-AB#1094
-Fixes AB#1136, Fixes AB#1137, Fixes AB#1139
+Resolved AB#1094
 ```
 
+| This pull request | Description carries |
+|---|---|
+| Finishes the story or bug | `Resolved AB#<id>`: on merge into `main` the item moves to `Resolved`, ready to verify |
+| Is one part of a larger story, with more to come | `AB#<id>` only: links without changing the state |
+| Finishes a code task, when the story has them | `Fixes AB#<task id>`, repeated before each task |
+
 - The links come from the **description** only. `AB#` in the title links nothing.
-- Repeat `Fixes` before each task. With one `Fixes` before a list, only the first task
-  closes.
-- The story itself has `AB#<id>` with no keyword, so merging closes the tasks but leaves the
-  story open for `/azdo-archive`.
-- Leave `manual` tasks out of `Fixes`.
-- Only a merge into `main` closes tasks. Merging into another branch links but changes
+- Never `Fixes AB#<story>`: in this process it would close the story straight away and skip
+  the verification in `/azdo-archive`.
+- Leave `manual` tasks out: merging code doesn't do them.
+- Only a merge into `main` changes a state. Merging into another branch links but changes
   nothing.
+- If the item doesn't move to `Resolved` after the merge, nothing is lost: `/azdo-archive`
+  records it after confirming the merge.
 
 ### Checks and rules on `main`
 
@@ -675,8 +726,18 @@ and an E2E test fails if either fails. The run's comment links to the GitHub Act
 Pull requests run the tests but don't report, so the plan only shows what is merged.
 
 To see the results, open the test plan, select a suite, and look at the **Execute** tab, or
-open **Test Plans > Runs**. `/azdo-archive` reads the same results and refuses to archive a
-story or bug with a failed test case.
+open **Test Plans > Runs**. `/azdo-archive` reads the run for the merge commit, and the test
+reports behind it, before it closes anything.
+
+Know what a result does and doesn't say:
+
+- A test case gets **one** outcome for all of its tests: if the API test passed and the E2E
+  test was skipped, the case still shows *Passed*. Archive reads the test reports to tell.
+- The outcome is written to **every** point of the case in the plan, whatever configuration
+  the point names. CI runs on Ubuntu with Chromium; a point labelled *Windows 10* proves
+  nothing about Windows.
+- If the secrets are missing, *Report test results* shows green and publishes nothing. A
+  green job is not a published run.
 
 ### Running the tests locally
 
@@ -704,8 +765,8 @@ list of what was done, with nothing saying what the product does now.
 | [TaskFlow Design Document](https://dev.azure.com/pipelineonazure/PhilipsADO/_wiki/wikis/PhilipsADO.wiki/169) | Architecture and decisions that apply across stories | `/azdo-archive`, from each story's Decisions |
 | User stories | Proposed changes, open questions, decisions while in progress | `/azdo-propose`; read-only once archived |
 
-Archive a story soon after its pull request merges and its tasks close. `/azdo` puts stories
-that are ready to archive first in its recommendations for this reason.
+Archive a story soon after its pull request merges and its tasks close. `/azdo` recommends
+your own items that are ready to verify before new work for this reason.
 
 ## 13. Administration
 
@@ -721,6 +782,7 @@ waits for you to confirm.
 | Make sure the team sees sub-areas: **Include sub areas** must be on for `PhilipsADO` | Project settings > Boards > Team configuration > Areas |
 | Connect or check the GitHub repository | Project settings > GitHub connections |
 | Show bugs on the backlog with the stories: choose **Bugs are managed with requirements** | Project settings > Boards > Team configuration > Working with bugs |
+| To approve by board column (`azdospec.readiness column`): add a **Ready** column after New, mapped to `New` for both User Story and Bug; bugs must be managed with requirements first | The team's board > Settings > Columns |
 | Add sprints | Project settings > Boards > Project configuration > Iterations |
 | Give people the Test Plans access level | Organization settings > Users |
 
@@ -771,8 +833,13 @@ Start a new Copilot session or reload VS Code. The commands are read from `.gith
 when a session starts. Check that you are on a branch that has them.
 
 **`/azdo-apply` refuses to start.**
-The story is missing the `approved` tag or a sprint. Copilot says which. The product owner
-adds them; an `Active` state alone doesn't count.
+The story isn't approved, has no acceptance criteria, waits for a predecessor, or belongs to
+someone else. Copilot says which. The product owner approves; an `Active` state alone doesn't
+count, and a sprint isn't needed.
+
+**`/azdo-apply` says someone else claimed the item.**
+They got there first, or it was assigned at planning. Talk to them: a handoff needs their
+agreement, or the team lead's, and a comment on the item.
 
 **The *Work item reference* check fails.**
 Add `AB#<story id>` to the pull request **description** (not the title) and save; the check
@@ -783,9 +850,14 @@ It can take a minute. If it still doesn't appear, check **Project settings > Git
 connections** in Azure DevOps and make sure the repository is listed. Links only come from
 the description.
 
-**Merging didn't close the tasks.**
-Check that each task had its own `Fixes` (`Fixes AB#1, Fixes AB#2`), that the pull request
-merged into `main`, and that the task isn't a `manual` one.
+**Merging didn't move the story or bug to `Resolved`.**
+Check that the description said `Resolved AB#<id>` (not in the title), that the pull request
+merged into `main`, and that the repository is listed under **GitHub connections**. Either
+way, `/azdo-archive` records `Resolved` after confirming the merge.
+
+**Merging didn't close the code tasks.**
+Check that each task had its own `Fixes` (`Fixes AB#1, Fixes AB#2`), and that the task isn't a
+`manual` one.
 
 **CI shows "Set the AZDO_ORGANIZATION … secrets to report results".**
 One of the four secrets is missing. See [Administration](#github-repository-administrator).
@@ -821,10 +893,11 @@ an earlier test, or a difference between your environment and the one in `E2E_BA
 The team shows bugs as tasks. A project administrator chooses **Bugs are managed with
 requirements** under the team's **Working with bugs** setting.
 
-**`/azdo-archive` won't close a resolved bug.**
-Its test case failed, or has no result yet from `main`. Wait for CI on `main` to finish and
-report, then run it again. If the test failed, the bug isn't fixed: reopen it by setting it
-back to `Active`.
+**`/azdo-archive` won't close a resolved story or bug.**
+It says what is missing: an open task, an unticked checklist entry, or evidence for the merge
+commit — a failed, skipped or unpublished test, or no run for that commit yet. Wait for CI on
+`main`, or rerun it, then run archive again. If the change itself is wrong, it isn't done:
+the owner sets it back to `Active` and fixes it.
 
 ## 15. Changing the workflow
 
@@ -873,6 +946,8 @@ Copilot session. The maintainer notes are in
 | `azdospec.test-plan-id` | `1091` | The specification test plan |
 | `azdospec.repo-host` | `github` | `github` (connected), `azure-repos`, or `external` (not linked) |
 | `azdospec.design-page` | `/TaskFlow Design Document` | Wiki page that receives archived decisions |
+| `azdospec.team` | `PhilipsADO Team` | The team whose board and settings the workflow reads |
+| `azdospec.readiness` | `tag` | How the product owner approves: `tag` (`approved`) or `column` (Ready column). Unset means `tag` |
 
 See them with `git config --local --get-regexp '^azdospec\.'`.
 
@@ -880,30 +955,31 @@ See them with `git config --local --get-regexp '^azdospec\.'`.
 
 | State | Means here |
 |---|---|
-| New | Drafted; waiting for approval and a sprint |
-| Active | Work has started (set by `/azdo-apply`) |
-| Resolved | Not used by the workflow |
-| Closed | Archived: delivered and in the specification |
-| Removed | Abandoned without being built |
+| New | Drafted. Ready once the product owner approves it |
+| Active | Claimed and being built (set by `/azdo-apply`) |
+| Resolved | The final pull request is merged (from `Resolved AB#<id>`); waiting for verification |
+| Closed | Verified on `main` and in the specification (set by `/azdo-archive`) |
+| Removed | Rejected or abandoned without being built, with a reason |
 
 ### Bug states (Agile)
 
 | State | Means here |
 |---|---|
-| New | Reported; waiting for triage |
-| Active | Being fixed (set by `/azdo-apply`) |
-| Resolved | The fix is merged (set by Azure Boards from `Fixes AB#<id>`); waiting for its test to pass on `main` |
-| Closed | Confirmed fixed (set by `/azdo-archive`), or closed at triage as *Won't fix* or *As designed* |
+| New | Reported; waiting for triage, or approved and waiting for a developer |
+| Active | Claimed and being fixed (set by `/azdo-apply`) |
+| Resolved | The fix is merged (from `Resolved AB#<id>`); waiting for its test to pass on the merged code |
+| Closed | Confirmed fixed (set by `/azdo-archive`), or closed at triage as *Won't fix*, *As designed* or a duplicate, with a comment |
 
 ### What Copilot will and won't do
 
 | Copilot will | Copilot won't |
 |---|---|
-| Ask before creating anything from a draft | Invent requirements or acceptance criteria |
-| Create tasks, branches, commits and pull requests for an approved story | Add the `approved` tag on its own judgement |
-| Post progress comments at milestones | Post working notes or long transcripts to Azure DevOps |
+| Ask you to confirm a draft before creating or changing anything from it | Invent requirements, acceptance criteria or repro steps |
+| Claim a ready item for you, and build it up to a pull request | Approve work, add the `approved` tag or move a card to Ready |
+| Stop when an item belongs to someone else, and say who | Take over someone else's item, or push to their branch |
+| Check the evidence for the merged commit before closing anything | Treat a skipped test or a green job with nothing published as a pass |
+| Guard its updates so it doesn't overwrite someone else's change | Close a `manual` task, or merge a pull request |
 | Tell you exactly which setting an administrator must change | Change admin settings, secrets or branch rules |
-| Report every item it creates with its ID and link | Close a `manual` task, or merge a pull request |
 | Stop and say so when a server is unavailable | Ask for, receive or store a token |
 
 ### Glossary
@@ -921,3 +997,6 @@ See them with `git config --local --get-regexp '^azdospec\.'`.
 | E2E test | An end-to-end test that drives the product through a real browser, in `e2e/` |
 | Flaky test | A test that sometimes fails and sometimes passes on the same code; treated as a bug |
 | Severity / Priority | How bad a bug is (set by the reporter) / how soon it is fixed (set by the product owner) |
+| Ready | Approved by the product owner for development and not yet claimed: the `approved` tag, or the Ready column, depending on `azdospec.readiness` |
+| Claim | `/azdo-apply` assigning an item to you and setting it `Active` in one update that fails if someone changed it first |
+| Evidence | The CI run for the merge commit, its test reports and the published result, plus any manual check with who, which build and the result |

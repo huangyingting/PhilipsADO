@@ -48,12 +48,19 @@ the product owner's call at triage, so leave it at the process default.
 ### A failure in CI on the default branch
 
 When the report is a test that failed after a merge, the run is the evidence. Find the
-latest run of the CI workflow on the default branch with GitHub `actions_list`, read the
-log of its *Report test results* job with `get_job_logs`, and take the Azure Test Plans run
-ID from the line `Published test run <id>`. Then read the failed results with
-`testplan_test_run`, action `get_results`, outcomes `Failed`: each gives the test case, the
-error and the test names. A failure that passes when the job is run again is a flaky test,
-and still a bug: in the test, not the product.
+run with GitHub `actions_list`: on the default branch, for the commit where it failed, and
+note its attempt. Read its test reports for the failing tests, and the log of its *Report
+test results* job with `get_job_logs` for the line `Published test run <id>`; read that run
+with `testplan_test_run`, action `get_results`, outcomes `Failed`. Then decide what failed:
+
+| The failure | What it is |
+|---|---|
+| The product no longer does what a `Ready` case says | A bug in the product |
+| The test fails and passes again on a rerun | A flaky test: a bug in the test, not the product |
+| The environment, the network, a missing secret or report | Not a product bug. Report it to whoever runs CI |
+| A change still on its pull request | Not a bug: unfinished work |
+
+A rerun alone doesn't decide which it is: read the error.
 
 ## 3. Find what it belongs to
 
@@ -85,8 +92,10 @@ Follow `work-items.md` for the Bug's fields. Show, as one draft:
   task after refresh*, not *Delete broken*.
 - **Repro steps**: the steps, then *Expected* and *Actual*, then the evidence.
 - **System info**: the environment, version, browser or device.
-- **Severity**, **Area Path**, and the tag `azdospec`. The iteration is the project root:
-  scheduling is the product owner's decision.
+- **Severity**, **Area Path**, and the tag `azdospec`. Leave the assignee and iteration
+  empty: the bug waits in the product owner's triage queue.
+- **Who verifies the fix**, when it needs a check by hand, such as the reporter. `Created
+  By` is whoever filed it, which may not be the person who saw the bug.
 - **Links**: `Related` to the requirement that introduced the behaviour, and `Tested By` to
   the test case.
 - **The test case**. When one describes the expected behaviour, the fix must make it pass,
@@ -94,11 +103,11 @@ Follow `work-items.md` for the Bug's fields. Show, as one draft:
   test case for the expected behaviour, in the capability's suite, in the `Design` state.
   `archive` moves it to `Ready`, so the spec gains the scenario that was missing.
 
-Ask for approval, and offer to adjust.
+Ask the reporter to confirm it, and offer to adjust.
 
 ## 5. Create
 
-Only after approval. Run the duplicate check from `work-items.md` on the title first.
+Only after the reporter confirms. Run the duplicate check from `work-items.md` on the title first.
 
 1. Create the Bug with `wit_work_item_write`, action `create`, repro steps and system info
    in Markdown.
@@ -106,17 +115,19 @@ Only after approval. Run the duplicate check from `work-items.md` on the title f
    to the capability's suite with `testplan_test_suite_write`, action `add_test_cases`.
 3. Add the links with `wit_work_item_link_write`.
 
-Read the team's settings with `work`, action `get_team_settings`. When `bugsBehavior` is not
-`AsRequirements`, the bug won't appear on the product backlog for the product owner to rank.
-Say so, and that a project administrator can change it under **Project settings > Boards >
-Team configuration > Working with bugs**.
+Read the team's settings with `work`, action `get_team_settings`, for `azdospec.team`.
+When `bugsBehavior` is not `AsRequirements`, the bug won't appear on the product backlog
+for the product owner to rank, and in `column` mode it can't be moved to Ready. Say so, and
+that a project administrator can change it under **Project settings > Boards > Team
+configuration > Working with bugs**.
 
 ## 6. Report
 
 Give the bug's ID and URL, its severity, the test case it is tested by, and what happens
-next: the product owner triages it, setting its priority, adding `approved` and putting it in
-a sprint, and then `/azdo-apply <id>` fixes it. A `1 - Critical` bug should be triaged now,
-not at the next planning meeting; say so.
+next: the product owner triages it — sets its priority, approves it as the team's mode
+says, and may assign it — and then a developer claims and fixes it with `/azdo-apply <id>`.
+Filing a bug, even a critical one, is not approval to start. A `1 - Critical` bug should
+be triaged now, not at the next planning meeting; say so.
 
 Finish with the last section of `wizard.md`.
 
@@ -124,6 +135,6 @@ Finish with the last section of `wizard.md`.
 
 ## Hard rules
 
-1. Nothing is created before the user approves the draft.
+1. Nothing is created before the user confirms the draft.
 2. Never invent repro steps, results, environments or how often it happens.
 3. Never file a bug for unfinished work on an open pull request, or for a change in what the product should do.

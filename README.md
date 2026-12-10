@@ -18,5 +18,5 @@ Quick start, once you have cloned the repository and opened it with GitHub Copil
 
 ```
 /azdo-init      connect your clone to Azure DevOps (once)
-/azdo           see where every story stands and what to do next
+/azdo           see what is waiting for you and what to do next
 ```

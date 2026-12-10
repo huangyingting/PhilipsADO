@@ -36,7 +36,7 @@ inventing a hierarchy the project cannot hold.
 | Epic | Only when the change spans several Features | — |
 | Feature | The change itself, when it has more than one requirement | Epic, if any |
 | Requirement-category item | One per delta | The Feature, when there is one |
-| Task | One per checklist entry, created at apply time only | Its requirement |
+| Task | Only for a `manual` checklist entry, or when the draft splits the work between people or the team plans in hours | Its requirement |
 | Test Case | One per scenario, only when `azdospec.spec-store` is `testplans` | Linked, not parented |
 
 A bug is not part of a change. `/azdo-bug` creates it on its own, in the capability's Area
@@ -65,7 +65,7 @@ The tags this workflow reads:
 |---|---|---|---|
 | `azdospec` | Every item it creates | Belongs to this workflow | `propose`, `bug`, `apply` |
 | `ADDED`, `MODIFIED`, `REMOVED` | Requirements | The delta, see below | `propose` |
-| `approved` | Requirements and bugs | The product owner accepted it | The product owner |
+| `approved` | Requirements and bugs | The product owner approved it for development, when `azdospec.readiness` is `tag` | The product owner |
 | `manual` | Tasks | Done by a person, not by code | `apply` |
 
 Tags are one field, separated by `; `. Setting it replaces every tag, so read the
@@ -96,8 +96,8 @@ current value and add to it.
 | Build or commit it was found in | `Microsoft.VSTS.Build.FoundIn`, when known |
 
 A Bug has no acceptance criteria field: its test case states the expected behaviour.
-In Agile and CMMI it has a `Resolved` state between `Active` and `Closed`, which a merged
-fix moves it to; `archive` closes it.
+In Agile and CMMI it has a `Resolved` state between `Active` and `Closed`; the final pull
+request of a fix names it, and `archive` closes the bug once the fix is verified.
 
 ## Tools
 
@@ -115,9 +115,51 @@ Description, acceptance criteria and comments accept Markdown; say so with the
 field's format. Pass values as they are: the tools take structured arguments, so
 nothing needs escaping and line breaks survive.
 
-To change a field another person may be editing, read the item's revision first
-and make the update conditional on it, so the update fails rather than overwriting
-their change.
+### Guard updates with the revision
+
+Every read returns the item's `rev`. To change an item you read earlier, put a `Test`
+on `/rev` first in the same update; if anyone changed the item since, the whole update
+is refused and nothing is written:
+
+```json
+[
+  { "op": "Test", "path": "/rev", "value": 12 },
+  { "op": "Add", "path": "/fields/System.AssignedTo", "value": "dev@contoso.com" },
+  { "op": "Replace", "path": "/fields/System.State", "value": "Active" }
+]
+```
+
+That is how `apply` claims an item: two developers who read the same revision can't
+both win. When the update is refused, read the item again and decide afresh. Change items one
+at a time this way; keep `update_batch` for items nobody else is expected to touch,
+such as ones created in the same step.
+
+### Queries
+
+A flat query returns IDs only. Read the fields you need afterwards with `get_batch`,
+in batches, and relations only for the items whose links matter.
+
+Requirements and bugs live in two categories; select both, even when bugs are shown
+with requirements on the board:
+
+```sql
+([System.WorkItemType] IN GROUP 'Microsoft.RequirementCategory'
+  OR [System.WorkItemType] IN GROUP 'Microsoft.BugCategory')
+```
+
+**Ready**, unclaimed or not: in `tag` mode `[System.Tags] CONTAINS 'approved'`, in
+`column` mode `[System.BoardColumn] = 'Ready'`, and in both the item is still in the
+process's first state: `New` in Agile, CMMI and Scrum, `To Do` in Basic. In Scrum's `tag`
+mode, an item in `Approved`, or in `Committed` with nobody assigned, is ready too (`rules.md`).
+`System.BoardColumn` is the column on the board of the team that owns the item's area;
+when another team also shows the item, compare against `azdospec.team`'s board in the web
+portal before relying on it.
+
+**Waiting for me**: `[System.AssignedTo] = @Me AND [System.State] NOT IN ('Closed',
+'Done', 'Removed')`, with the type limited to requirements, bugs and `Task`. Test plans and
+test suites are work items too and are assigned to whoever created them; without the type
+filter they show up as work, and without the state filter so does everything already
+finished.
 
 ## Links
 
@@ -149,8 +191,10 @@ Business value in its field. No acceptance criteria: those belong to its
 requirements.
 
 **Requirement** — one user story (`As a… I want… so that…`), the scenarios as
-Gherkin acceptance criteria, and the task checklist in the description while the
-item is still proposed. One delta tag: `ADDED`, `MODIFIED` or `REMOVED`.
+Gherkin acceptance criteria, and a short checklist in the description: what has to be
+done, with `(manual)` entries and their owners. The checklist stays there for the life of
+the item; `apply` ticks it and `archive` checks it. One delta tag: `ADDED`, `MODIFIED` or
+`REMOVED`, or the words "no spec change" in the description for a refactoring.
 
 **Task** — what to do and where, in one or two sentences. No acceptance
 criteria; the requirement owns those.
@@ -178,6 +222,13 @@ archive cannot apply it. It carries both of these whenever it can:
   azdospec, or imported from a wiki, has nothing to link to.
 
 Where the two disagree, the link wins and archive reports the drift.
+
+With the `testplans` store, the cases say it too. A `MODIFIED` requirement gets a new
+`Design` case for each changed scenario, `Related` to the `Ready` case it replaces; the
+`Ready` case is left untouched until archive, because it still describes the product
+until the change ships. A `REMOVED` requirement names the cases it retires and says
+how the removal is checked. A case is a shared work item, used by every suite and plan
+it is in: archive checks for other users before retiring one.
 
 ## Idempotency
 
