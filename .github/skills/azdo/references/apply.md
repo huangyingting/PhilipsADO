@@ -78,7 +78,9 @@ git branch --all --list '*/AB<id>-*' '*/EXT-<id>-*'
 
 Reuse the one that belongs to this item and this developer. A branch someone else is
 pushing to is theirs: don't push to it unless they agree. A branch listed as
-`remotes/origin/<branch>` is `<branch>` everywhere below. Otherwise name one:
+`remotes/origin/<branch>` is `<branch>` everywhere below. A branch whose pull request is
+already merged is finished: start the next part from the updated default branch, on a new
+branch with a suffix, such as `feature/AB<id>-<slug>-2`. Otherwise name one:
 
 | `azdospec.repo-host` | Branch |
 |---|---|
@@ -154,6 +156,14 @@ One item may take several pull requests. Only the one that finishes it names a s
 | Is one part, with more to come | `AB#<id>` only |
 | Finishes a code task | `Fixes AB#<task id>` for that task, repeating `Fixes` before each one |
 
+Decide which it is from the checklist: when entries other than `manual` ones are still
+unticked and will come in a later pull request, this one is a part. When unsure, ask. A
+part that turns out to be the last can still finish the item: `/azdo-archive` records
+`Resolved` after confirming the merge.
+
+When a pull request from this branch is already open, push to it and update its
+description; don't open a second one.
+
 Leave `manual` tasks out: merging code doesn't do them. Put the IDs in the description,
 not the title, which links nothing. A state keyword applies only when the pull request
 is merged into the default branch.
@@ -184,10 +194,10 @@ the IDs belong to another organization. No backlog URL in the description either
 
 ## 7. Report
 
-Post one comment on the item: the pull request, and what remains before it can be
-archived — other pull requests, manual tasks with their owners, checks someone has to do
-by hand. Then tell the user the same, and whether the link to the work item was
-confirmed.
+Post one comment on the item for each pull request: the pull request, and what remains
+before it can be archived — other pull requests, manual tasks with their owners, checks
+someone has to do by hand. Then tell the user the same, and whether the link to the work
+item was confirmed.
 
 What happens on merge: with `Resolved AB#<id>`, the item should move to `Resolved`.
 If it doesn't — the repository isn't connected, or the keyword wasn't recognised —

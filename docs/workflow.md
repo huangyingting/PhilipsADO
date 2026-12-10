@@ -378,6 +378,15 @@ correct it before you ask for a review.
 
 For a bug it uses a `fix/AB<id>-<short-name>` branch and writes the failing test first.
 
+**Several rounds on one story.** You don't need `/azdo-apply` for every round. Within one
+pull request, keep working in the same conversation, or just commit and push to the branch.
+Run `/azdo-apply <id>` again when you come back in a new session or start the next pull
+request: it sees the story is already yours and `Active`, skips the claim, reuses the
+branch, tasks and open pull request, and picks up from the unticked checklist entries. After
+one part is merged, the next part starts on a new branch from `main`
+(`feature/AB<id>-<short-name>-2`). Every part says `AB#<id>`; only the last one says
+`Resolved AB#<id>`.
+
 ### `/azdo-archive [id]` — verify and close a delivered story or bug
 
 ```
